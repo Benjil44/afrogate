@@ -496,8 +496,8 @@ export const TELEGRAM_COPY: Record<TelegramCopyId, CopyEntry> = {
 
   // === v2 — Invite & Earn ===
   'invite.card': {
-    en: '🎁 <b>Invite & Earn</b>\nIntroduce afroWS to your friends and earn gems:\n• <b>+{signupBonus} gems</b> for every friend who joins\n• <b>{pct}%</b> of every purchase they make, paid in gems\n• <b>+{milestoneBonus} gems</b> bonus for every {milestoneCount} friends\n\nYour invite code: <code>{inviteCode}</code>\nYour link — tap once to copy:\n<code>{inviteLink}</code>\n\n👥 Friends joined: <b>{referralCount}</b>\n💎 Gems earned from invites: <b>{gemsEarned}</b>',
-    fa: '🎁 <b>دعوت و هدیه</b>\nafroWS را به دوستانتان معرفی کنید و جم بگیرید:\n• <b>{signupBonus} جم</b> برای هر دوستی که عضو شود\n• <b>{pct}٪</b> از هر خریدش، به‌صورت جم\n• <b>{milestoneBonus} جم</b> جایزه برای هر {milestoneCount} دوست\n\nکد دعوت شما: <code>{inviteCode}</code>\nلینک شما — یک بار بزنید تا کپی شود:\n<code>{inviteLink}</code>\n\n👥 دوستان عضوشده: <b>{referralCount}</b>\n💎 جم به‌دست‌آمده از دعوت‌ها: <b>{gemsEarned}</b>',
+    en: '🎁 <b>Invite & Earn</b>\nInvite your friends to afroWS. When a friend you invited makes their <b>first purchase</b>, you get <b>{rewardGb}</b> of free data — added automatically. 🎉\n\nYour invite code:\n<code>{inviteCode}</code>\nYour link — tap once to copy:\n<code>{inviteLink}</code>\n\n👥 Friends joined: <b>{referralCount}</b>',
+    fa: '🎁 <b>دعوت و هدیه</b>\nدوستانتان را به afroWS دعوت کنید. وقتی دوستی که دعوت کرده‌اید <b>اولین خریدش</b> را انجام دهد، <b>{rewardGb}</b> حجم هدیه به‌صورت خودکار به حساب شما اضافه می‌شود. 🎉\n\nکد دعوت شما:\n<code>{inviteCode}</code>\nلینک شما — یک بار بزنید تا کپی شود:\n<code>{inviteLink}</code>\n\n👥 دوستان عضوشده: <b>{referralCount}</b>',
   },
   'invite.btn.share': { en: '📤 Share with friends', fa: '📤 فرستادن برای دوستان' },
   'invite.shareText': {

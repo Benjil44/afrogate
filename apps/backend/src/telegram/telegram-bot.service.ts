@@ -861,22 +861,17 @@ export class TelegramBotService {
       return this.accountMissing(ctx, language);
     }
 
-    const economy = await this.gemEconomy();
+    const rewardBytes = await this.referralRewardBytes();
     const inviteCode = account.referralCode ?? (await this.billing.ensureAccountReferralCode(account.id));
     const inviteLink = `https://t.me/${await this.botUsername()}?start=${inviteCode}`;
-    const gemsEarned = await this.billing.getReferralGemsEarned(account.id);
 
     const text = renderTelegramCopy(
       'invite.card',
       language,
       { inviteCode, inviteLink },
       {
-        signupBonus: formatCount(economy.gemReferralSignup, language),
-        pct: formatCount(economy.gemReferralPurchasePct, language),
-        milestoneBonus: formatCount(economy.gemMilestoneBonus, language),
-        milestoneCount: formatCount(economy.gemMilestoneEvery, language),
+        rewardGb: formatDataSize(rewardBytes, language),
         referralCount: formatCount(account.referralCount ?? 0, language),
-        gemsEarned: formatCount(gemsEarned, language),
       },
     );
 
