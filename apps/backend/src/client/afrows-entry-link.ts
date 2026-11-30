@@ -449,19 +449,19 @@ export type EntryLinkRemarks = Record<ClientEntryLinkKind, string> & { deFast: s
 export const PUBLIC_ENTRY_LINK_REMARKS: EntryLinkRemarks = {
   germany: 'Afrows Germany',
   iran: 'Germany',
-  usa: 'USA AI Support 2x',
+  usa: 'California',
   hexo: 'Afro',
   deFast: 'Newyork',
 };
 
-/** Customer-facing remarks: "<name> · Germany" / "<name> · Shatel" / "<name> · USA AI Support 2x" /
- *  "<name> · Afro <CC>" / "<name> · Germany Fast x2". */
+/** Customer-facing remarks: "<name> · Germany" / "<name> · Shatel" / "<name> · California" /
+ *  "<name> · Afro <CC>" / "<name> · Newyork". */
 export function customerEntryLinkRemarks(displayName: string): EntryLinkRemarks {
   const name = displayName.trim() || 'Afrows';
   return {
     germany: `${name} · Germany`,
     iran: `${name} · Germany`,
-    usa: `${name} · USA AI Support 2x`,
+    usa: `${name} · California`,
     hexo: `${name} · Afro`,
     deFast: `${name} · Newyork`,
   };

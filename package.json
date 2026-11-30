@@ -1,6 +1,6 @@
 {
   "name": "afrows",
-  "version": "0.135.1",
+  "version": "0.135.2",
   "private": true,
   "description": "Afrows operations, monitoring, routing, and billing platform.",
   "workspaces": [

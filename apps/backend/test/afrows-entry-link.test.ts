@@ -206,7 +206,7 @@ test('buildEntryLinkSet: each link only when its env is configured; none without
 });
 
 test('customerEntryLinkRemarks falls back to Afrows for a blank name', () => {
-  assert.deepEqual(customerEntryLinkRemarks('  '), { germany: 'Afrows · Germany', iran: 'Afrows · Germany', usa: 'Afrows · USA AI Support 2x', hexo: 'Afrows · Afro', deFast: 'Afrows · Newyork' });
+  assert.deepEqual(customerEntryLinkRemarks('  '), { germany: 'Afrows · Germany', iran: 'Afrows · Germany', usa: 'Afrows · California', hexo: 'Afrows · Afro', deFast: 'Afrows · Newyork' });
 });
 
 test('buildEntryLinkSet: extra Iran entry hosts add "Shatel 2", "Shatel 3" right after the primary', () => {
@@ -252,7 +252,7 @@ test('direct USA links: best-first (1 REALITY, 3 HTTP, 2 XHTTP), fixed names, Cl
   assert.equal(r.searchParams.get('fp'), 'ios');
   assert.equal(r.searchParams.get('sni'), 'www.speedtest.net');
   assert.equal(r.searchParams.get('flow'), null);
-  assert.equal(decodeURIComponent(r.hash.slice(1)), 'USA AI Support 2x · Direct 1');
+  assert.equal(decodeURIComponent(r.hash.slice(1)), 'California · Direct 1');
   assert.equal(x.searchParams.get('type'), 'xhttp');
   assert.equal(x.searchParams.get('mode'), 'packet-up');
   assert.equal(x.searchParams.get('path'), '/x1');
@@ -261,18 +261,18 @@ test('direct USA links: best-first (1 REALITY, 3 HTTP, 2 XHTTP), fixed names, Cl
   assert.equal(x.searchParams.get('host'), 'download.windowsupdate.com');
   assert.equal(x.searchParams.get('encryption'), 'mlkem768x25519plus.native.0rtt.KEY');
   assert.equal(JSON.parse(x.searchParams.get('extra') ?? '{}').xmux.cMaxReuseTimes, '1');
-  assert.equal(decodeURIComponent(x.hash.slice(1)), 'USA AI Support 2x · Direct 2');
+  assert.equal(decodeURIComponent(x.hash.slice(1)), 'California · Direct 2');
   const withCloudflare = buildEntryLinkSet(
     { ...BOTH_ENTRIES_ENV, ...US_DIRECT_ENV, AFROWS_US_ENTRY_ENABLED: 'true', AFROWS_US_ENTRY_HOST: '104.16.0.1', AFROWS_US_ENTRY_SNI: 'us.example.com' },
     UUID,
     PUBLIC_ENTRY_LINK_REMARKS,
   );
-  assert.ok(withCloudflare.at(-1)?.uri.endsWith('#USA%20AI%20Support%202x'));
+  assert.ok(withCloudflare.at(-1)?.uri.endsWith('#California'));
   assert.equal(h.searchParams.get('security'), 'none');
   assert.equal(h.searchParams.get('headerType'), 'http');
   assert.equal(h.searchParams.get('host'), 'download.windowsupdate.com');
   assert.equal(h.searchParams.get('encryption'), 'mlkem768x25519plus.native.0rtt.KEY');
-  assert.equal(decodeURIComponent(h.hash.slice(1)), 'USA AI Support 2x · Direct 3');
+  assert.equal(decodeURIComponent(h.hash.slice(1)), 'California · Direct 3');
 });
 
 test('direct USA links: off unless enabled; each transport needs its own settings', () => {

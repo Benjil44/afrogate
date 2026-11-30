@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.135.2 - 2026-11-30
+
+- **Renamed the USA customer entry label "USA AI Support 2x" → "California"** (owner branding choice, like "Newyork" for the German box). Changed `PUBLIC_ENTRY_LINK_REMARKS.usa` and `customerEntryLinkRemarks().usa` in `afrows-entry-link.ts`; subscription remark is now `California` / `<name> · California`. The 2x metering and USA egress are unchanged — label only. Test assertions updated (afrows-entry-link, remote-exit-usa). The Telegram server description copy (`cfg.link.usa`) still reads "USA AI Support … 2x" and is intentionally left (separate surface).
+- **Enabled the USA entry (`AFROWS_US_ENTRY_ENABLED=true`) on prod** so customers get a working Cloudflare-fronted server while the direct Germany IP (46.249) is Iran-filtered. Verified reachable from Iran (us.afrows.com via CF). Live env change; not a code change.
+
 ## 0.135.1 - 2026-11-28
 
 - **Fixed the Invite & Earn (referral) screen to describe the real reward.** The invite card (`invite.card`, 🎁 دعوت و هدیه) advertised a **gems** reward — signup gems, % of friends' purchases in gems, milestone gems — but those gem referral paths are disabled whenever the **data** reward is active (`referral_reward_bytes > 0`, live default 1.5 GB; see migration 0069). So customers were promised gems while the inviter actually receives free data. Rewrote the copy (en + fa) to state the real deal: *"When a friend you invited makes their first purchase, you get `{rewardGb}` of free data — added automatically."* `screenInvite` now passes `{rewardGb}` (from `referralRewardBytes()`, localized via `formatDataSize`) and drops the gem placeholders. Invite **code**, shareable **link** (`t.me/<bot>?start=<code>`), native share button, and the data reward itself were already implemented and live — this is copy-accuracy only. `notify.referralReward` already correctly said "{reward} of data"; unchanged. Typecheck clean, telegram tests green.
