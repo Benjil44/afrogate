@@ -5,16 +5,18 @@ import { cn } from '@/lib/utils';
 
 /**
  * Modal surface rendered at `<body>` level (a transformed ancestor would break `position: fixed`).
- * Variants: `side` = full-height panel from the inline-end edge (now playing, 768–1279px),
- * `bottom` = full-screen sheet from below (phone player), `dialog` = centred card (shortcuts).
+ * One variant since v0.139: `dialog`, a centred card (keyboard shortcuts, playback settings). The
+ * wheel does NOT use it (it borrows the hero's stage in place).
  *
  * Two-state mount: `mounted` keeps the node for the exit transition, `shown` drives the CSS
  * (`.is-shown`), set on the frame after mount so the enter transition runs. `static` tier and
  * reduced motion skip the transition (styles.css). While open: the app root is `inert` (ref-counted
  * across stacked overlays), Tab is trapped inside, Esc closes, and focus returns to the opener.
- * The page itself never scrolls, so no body scroll lock is needed.
+ * `html[data-overlay-open]` locks the document scroll behind it (styles.css). The two
+ * `requestAnimationFrame` calls below only time the enter transition and the initial focus of a
+ * dialog: nothing in playback waits on them.
  */
-type Variant = 'side' | 'bottom' | 'dialog';
+type Variant = 'dialog';
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';

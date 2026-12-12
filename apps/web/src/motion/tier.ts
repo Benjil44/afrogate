@@ -11,15 +11,19 @@ interface NetworkInformationLike {
 export const REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
 export const DESKTOP_QUERY = '(min-width: 1024px) and (pointer: fine)';
 
-/** Hard signals (reduced motion, Save-Data, low memory) win; then pointer/width/CPU pick lite vs full. */
+/**
+ * `static` is reserved for an explicit `prefers-reduced-motion` (owner decision 2026-12-12, v0.139).
+ * Save-Data and low-memory phones get `lite`: compositor-only CSS motion (the record turns), no glass,
+ * no blur, no analyser, and the ambient loops pause while the document is hidden or the hero is off
+ * screen. Only a fine pointer on a wide screen with enough CPU and memory, and no Save-Data, gets `full`.
+ */
 export function detectMotionTier(): MotionTier {
   if (typeof window === 'undefined') return 'static';
   const nav = navigator as Navigator & { connection?: NetworkInformationLike; deviceMemory?: number };
   if (window.matchMedia(REDUCE_QUERY).matches) return 'static';
-  if (nav.connection?.saveData === true) return 'static';
-  if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 2) return 'static';
+  if (nav.connection?.saveData === true) return 'lite';
+  if (typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 2) return 'lite';
   if (!window.matchMedia(DESKTOP_QUERY).matches) return 'lite';
   if (typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 4) return 'lite';
   return 'full';
 }
-

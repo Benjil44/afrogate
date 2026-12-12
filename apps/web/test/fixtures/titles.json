@@ -1,0 +1,802 @@
+[
+ {
+  "raw": "RokoshaA Vibes 1",
+  "expected": "RokoshaA Vibes 1"
+ },
+ {
+  "raw": "RokoshaA Vibes 3",
+  "expected": "RokoshaA Vibes 3"
+ },
+ {
+  "raw": "RokoshaA Vibes 4",
+  "expected": "RokoshaA Vibes 4"
+ },
+ {
+  "raw": "RokoshaA Vibes 5",
+  "expected": "RokoshaA Vibes 5"
+ },
+ {
+  "raw": "Nightlife 11",
+  "expected": "Nightlife 11"
+ },
+ {
+  "raw": "Tehran Nights episode 12(Shahreahang.com)",
+  "expected": "Tehran Nights episode 12"
+ },
+ {
+  "raw": "DEEP HOUSE SET 44 - AHMET KILIC",
+  "expected": "DEEP HOUSE SET 44 - AHMET KILIC"
+ },
+ {
+  "raw": "Girl On Fire (DJ EN & DJ Boris D1AMOND Booty Sax mix)",
+  "expected": "Girl On Fire (DJ EN & DJ Boris D1AMOND Booty Sax mix)"
+ },
+ {
+  "raw": "Nesfe Shab",
+  "expected": "Nesfe Shab"
+ },
+ {
+  "raw": "Bella ciao",
+  "expected": "Bella ciao"
+ },
+ {
+  "raw": "Behnam-Bani-Mahe-Asal-97",
+  "expected": "Behnam Bani Mahe Asal 97"
+ },
+ {
+  "raw": "Blackmil_feat_Cat_Martinl_–_Don't",
+  "expected": "Blackmil feat Cat Martinl – Don't"
+ },
+ {
+  "raw": "Mahale",
+  "expected": "Mahale"
+ },
+ {
+  "raw": "The Drift_Gratomic.com",
+  "expected": "The Drift"
+ },
+ {
+  "raw": "Sarajevo (Blackmill Remix)_Gratomic.com",
+  "expected": "Sarajevo (Blackmill Remix)"
+ },
+ {
+  "raw": "My Love_Gratomic.com",
+  "expected": "My Love"
+ },
+ {
+  "raw": "Lucid Truth_Gratomic.com",
+  "expected": "Lucid Truth"
+ },
+ {
+  "raw": "Love At Heart_Gratomic.com",
+  "expected": "Love At Heart"
+ },
+ {
+  "raw": "Let It Be (Feat. Veela)_Gratomic.com",
+  "expected": "Let It Be (Feat. Veela)"
+ },
+ {
+  "raw": "Fortune Soul_Gratomic.com",
+  "expected": "Fortune Soul"
+ },
+ {
+  "raw": "Embrace_Gratomic.com",
+  "expected": "Embrace"
+ },
+ {
+  "raw": "Blackmil – Friend",
+  "expected": "Blackmil – Friend"
+ },
+ {
+  "raw": "Blackmil – Evil Beauty",
+  "expected": "Blackmil – Evil Beauty"
+ },
+ {
+  "raw": "Space to Bakersfield [AvaPlus.site]",
+  "expected": "Space to Bakersfield"
+ },
+ {
+  "raw": "Behnam Bani",
+  "expected": "Behnam Bani"
+ },
+ {
+  "raw": "Behnam Bani Sad Sal",
+  "expected": "Behnam Bani Sad Sal"
+ },
+ {
+  "raw": "2ta Dele Ashegh ~ Music-Fa.Com",
+  "expected": "2ta Dele Ashegh"
+ },
+ {
+  "raw": "Bunker [AvaPlus.site]",
+  "expected": "Bunker"
+ },
+ {
+  "raw": "Tarafdarame",
+  "expected": "Tarafdarame"
+ },
+ {
+  "raw": "Toure Concertam",
+  "expected": "Toure Concertam"
+ },
+ {
+  "raw": "Howls Moving Castle Theme (Howl's Moving Castle)",
+  "expected": "Howls Moving Castle Theme (Howl's Moving Castle)"
+ },
+ {
+  "raw": "Angie's Heart",
+  "expected": "Angie's Heart"
+ },
+ {
+  "raw": "Man Bahat Ghahram [NasleMusic.Com]",
+  "expected": "Man Bahat Ghahram"
+ },
+ {
+  "raw": "Araghe Keshmesh ~ Musico.IR",
+  "expected": "Araghe Keshmesh"
+ },
+ {
+  "raw": "Baroon Barid",
+  "expected": "Baroon Barid"
+ },
+ {
+  "raw": "Daste Khodam Nist (Ft Shayan Eshraghi)",
+  "expected": "Daste Khodam Nist (Ft Shayan Eshraghi)"
+ },
+ {
+  "raw": "Pa Ghadam ~ Music-Fa.Com",
+  "expected": "Pa Ghadam"
+ },
+ {
+  "raw": "Atre Khatere ~ Music-Fa.Com",
+  "expected": "Atre Khatere"
+ },
+ {
+  "raw": "Mage Chand Bar Zendam",
+  "expected": "Mage Chand Bar Zendam"
+ },
+ {
+  "raw": "LA LLORONA",
+  "expected": "LA LLORONA"
+ },
+ {
+  "raw": "Euphoria 1",
+  "expected": "Euphoria 1"
+ },
+ {
+  "raw": "Cocaine Model",
+  "expected": "Cocaine Model"
+ },
+ {
+  "raw": "Episode 111 (NYE Mix) With DJ Taba",
+  "expected": "Episode 111 (NYE Mix) With DJ Taba"
+ },
+ {
+  "raw": "To Dar Che Hali ~ Music-Fa.Com",
+  "expected": "To Dar Che Hali"
+ },
+ {
+  "raw": "Alan Kojaee ~ Music-Fa.Com",
+  "expected": "Alan Kojaee"
+ },
+ {
+  "raw": "Ahmet Kilic - Fly Away",
+  "expected": "Ahmet Kilic - Fly Away"
+ },
+ {
+  "raw": "Girl on fire",
+  "expected": "Girl on fire"
+ },
+ {
+  "raw": "One Dance",
+  "expected": "One Dance"
+ },
+ {
+  "raw": "Toure Concertam",
+  "expected": "Toure Concertam"
+ },
+ {
+  "raw": "Tarafdarame",
+  "expected": "Tarafdarame"
+ },
+ {
+  "raw": "Last Christmas (Feat. Wham!)",
+  "expected": "Last Christmas (Feat. Wham!)"
+ },
+ {
+  "raw": "Human Nature",
+  "expected": "Human Nature"
+ },
+ {
+  "raw": "@musicclip2 ☔️",
+  "expected": "@musicclip2 ☔️"
+ },
+ {
+  "raw": "Nordfold - A Different Life",
+  "expected": "Nordfold - A Different Life"
+ },
+ {
+  "raw": "for us",
+  "expected": "for us"
+ },
+ {
+  "raw": "One Dance",
+  "expected": "One Dance"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "bu aksham olorum totamas",
+  "expected": "bu aksham olorum totamas"
+ },
+ {
+  "raw": "You Are Not Alone",
+  "expected": "You Are Not Alone"
+ },
+ {
+  "raw": "You-Are-Not-Alone-Michael-Jackson-1",
+  "expected": "You Are Not Alone Michael Jackson 1"
+ },
+ {
+  "raw": "Wind Of Change",
+  "expected": "Wind Of Change"
+ },
+ {
+  "raw": "Who Wants To Live Forever",
+  "expected": "Who Wants To Live Forever"
+ },
+ {
+  "raw": "Whitney Houston - I Will Always Love You",
+  "expected": "Whitney Houston - I Will Always Love You"
+ },
+ {
+  "raw": "White Rabbit",
+  "expected": "White Rabbit"
+ },
+ {
+  "raw": "White-Rabbit-Jefferson-Airplane",
+  "expected": "White Rabbit Jefferson Airplane"
+ },
+ {
+  "raw": "U2 - With Or Without You",
+  "expected": "U2 - With Or Without You"
+ },
+ {
+  "raw": "What Is Love - 7\" Mix",
+  "expected": "What Is Love - 7\" Mix"
+ },
+ {
+  "raw": "U2 - With Or Without You- (nicmusic)",
+  "expected": "U2 - With Or Without You"
+ },
+ {
+  "raw": "the_platters_only_you",
+  "expected": "the platters only you"
+ },
+ {
+  "raw": "The-Beatles-Let-It-Be-(Remastered)1",
+  "expected": "The Beatles Let It Be (Remastered)1"
+ },
+ {
+  "raw": "Sting - Shape Of My Heart",
+  "expected": "Sting - Shape Of My Heart"
+ },
+ {
+  "raw": "Stellar Horizon (Download1Music.ir)",
+  "expected": "Stellar Horizon"
+ },
+ {
+  "raw": "Sting - Shape Of My Heart- (nicmusic)",
+  "expected": "Sting - Shape Of My Heart"
+ },
+ {
+  "raw": "Someone-Like-You-Adele-320",
+  "expected": "Someone Like You Adele 320"
+ },
+ {
+  "raw": "Spanish Music",
+  "expected": "Spanish Music"
+ },
+ {
+  "raw": "Smells-Like-Teen-Spirit",
+  "expected": "Smells Like Teen Spirit"
+ },
+ {
+  "raw": "Scorpions-Wind Of Change -musicdel.ir",
+  "expected": "Scorpions-Wind Of Change"
+ },
+ {
+  "raw": "Simon & Garfunkel - The Sound of Silence",
+  "expected": "Simon & Garfunkel - The Sound of Silence"
+ },
+ {
+  "raw": "1",
+  "expected": "1"
+ },
+ {
+  "raw": "Scorpions-Wind Of Change- (nicmusic)",
+  "expected": "Scorpions-Wind Of Change"
+ },
+ {
+  "raw": "r_e_m_losing_my_religion",
+  "expected": "r e m losing my religion"
+ },
+ {
+  "raw": "r_e_m_losing_my_religion- (nicmusic)",
+  "expected": "r e m losing my religion"
+ },
+ {
+  "raw": "scooter – ramp",
+  "expected": "scooter – ramp"
+ },
+ {
+  "raw": "Love Of My Life",
+  "expected": "Love Of My Life"
+ },
+ {
+  "raw": "Queen - Bohemian Rhapsody",
+  "expected": "Queen - Bohemian Rhapsody"
+ },
+ {
+  "raw": "Queen - Bohemian Rhapsody- (nicmusic)",
+  "expected": "Queen - Bohemian Rhapsody"
+ },
+ {
+  "raw": "Put Your Head on My Shoulder",
+  "expected": "Put Your Head on My Shoulder"
+ },
+ {
+  "raw": "Put-Your-Head-on-My-Shoulder-Paul-Anka",
+  "expected": "Put Your Head on My Shoulder Paul Anka"
+ },
+ {
+  "raw": "Pink Floyd-Wish You Were Here -musicdel.ir",
+  "expected": "Pink Floyd-Wish You Were Here"
+ },
+ {
+  "raw": "Put-Your-Head-on-My-Shoulder-Paul-Anka- (nicmusic)",
+  "expected": "Put Your Head on My Shoulder Paul Anka"
+ },
+ {
+  "raw": "Pink Floyd-Wish You Were Here- (nicmusic)",
+  "expected": "Pink Floyd-Wish You Were Here"
+ },
+ {
+  "raw": "popcorn(2018)",
+  "expected": "popcorn(2018)"
+ },
+ {
+  "raw": "Pink Floyd - Hey You",
+  "expected": "Pink Floyd - Hey You"
+ },
+ {
+  "raw": "Hey You",
+  "expected": "Hey You"
+ },
+ {
+  "raw": "Peaceful Mind (Download1Music.ir)",
+  "expected": "Peaceful Mind"
+ },
+ {
+  "raw": "Pink Floyd - Hey You- (nicmusic)",
+  "expected": "Pink Floyd - Hey You"
+ },
+ {
+  "raw": "Pink Floyd - Hey you 01",
+  "expected": "Pink Floyd - Hey you 01"
+ },
+ {
+  "raw": "Pare-Me45",
+  "expected": "Pare Me45"
+ },
+ {
+  "raw": "outlandish_i’m_calling you",
+  "expected": "outlandish i’m calling you"
+ },
+ {
+  "raw": "Paul-Albert-Anka-Put-Your-Head-on-My-Shoulder",
+  "expected": "Paul Albert Anka Put Your Head on My Shoulder"
+ },
+ {
+  "raw": "Nothing Else Matters",
+  "expected": "Nothing Else Matters"
+ },
+ {
+  "raw": "outlandish_im_calling you- (nicmusic)",
+  "expected": "outlandish im calling you"
+ },
+ {
+  "raw": "Nothing-Else-Matters-Metallica",
+  "expected": "Nothing Else Matters Metallica"
+ },
+ {
+  "raw": "Nothing-Else-Matters-Metallica- (nicmusic)",
+  "expected": "Nothing Else Matters Metallica"
+ },
+ {
+  "raw": "Nothing-Compares-2-U",
+  "expected": "Nothing Compares 2 U"
+ },
+ {
+  "raw": "Nothing-Compares-2-U- (nicmusic)",
+  "expected": "Nothing Compares 2 U"
+ },
+ {
+  "raw": "Nirvana - Smells Like Teen Spirit",
+  "expected": "Nirvana - Smells Like Teen Spirit"
+ },
+ {
+  "raw": "Nirvana - Smells Like Teen Spirit- (nicmusic)",
+  "expected": "Nirvana - Smells Like Teen Spirit"
+ },
+ {
+  "raw": "My-Heart-Will-Go-On-Celine-Dion",
+  "expected": "My Heart Will Go On Celine Dion"
+ },
+ {
+  "raw": "My Heart Will Go On - Love Theme from \"Titanic\"",
+  "expected": "My Heart Will Go On - Love Theme from \"Titanic\""
+ },
+ {
+  "raw": "My-Heart-Will-Go-On-Celine-Dion- (nicmusic)",
+  "expected": "My Heart Will Go On Celine Dion"
+ },
+ {
+  "raw": "Morning Light (Download1Music.ir)",
+  "expected": "Morning Light"
+ },
+ {
+  "raw": "Mood Indigo - Remastered",
+  "expected": "Mood Indigo - Remastered"
+ },
+ {
+  "raw": "Mood-Indigo-Remastered-Frank-Sinatra",
+  "expected": "Mood Indigo Remastered Frank Sinatra"
+ },
+ {
+  "raw": "Mood-Indigo-Remastered-Frank-Sinatra- (nicmusic)",
+  "expected": "Mood Indigo Remastered Frank Sinatra"
+ },
+ {
+  "raw": "lonely tears in chinatown",
+  "expected": "lonely tears in chinatown"
+ },
+ {
+  "raw": "Don t Give up",
+  "expected": "Don t Give up"
+ },
+ {
+  "raw": "Youre My Heart Youre My Soul",
+  "expected": "Youre My Heart Youre My Soul"
+ },
+ {
+  "raw": "Modern-Talking-Brother-Louie(2019)",
+  "expected": "Modern Talking Brother Louie(2019)"
+ },
+ {
+  "raw": "Cheri Cheri Lady",
+  "expected": "Cheri Cheri Lady"
+ },
+ {
+  "raw": "1",
+  "expected": "1"
+ },
+ {
+  "raw": "Brother Louie",
+  "expected": "Brother Louie"
+ },
+ {
+  "raw": "michael_jackson_billie_jean",
+  "expected": "michael jackson billie jean"
+ },
+ {
+  "raw": "michael_jackson_billie_jean- (nicmusic)",
+  "expected": "michael jackson billie jean"
+ },
+ {
+  "raw": "Metalica - Nothing Else Matters",
+  "expected": "Metalica - Nothing Else Matters"
+ },
+ {
+  "raw": "Mirrors موزیکدل",
+  "expected": "Mirrors موزیکدل"
+ },
+ {
+  "raw": "01",
+  "expected": "01"
+ },
+ {
+  "raw": "Can t Stop the Feeling موزیکدل",
+  "expected": "Can t Stop the Feeling موزیکدل"
+ },
+ {
+  "raw": "John Lennon - Imagine",
+  "expected": "John Lennon - Imagine"
+ },
+ {
+  "raw": "james_blunt_youre_beautiful",
+  "expected": "james blunt youre beautiful"
+ },
+ {
+  "raw": "John Lennon - Imagine- (nicmusic)",
+  "expected": "John Lennon - Imagine"
+ },
+ {
+  "raw": "I`m Calling You",
+  "expected": "I`m Calling You"
+ },
+ {
+  "raw": "james_blunt_youre_beautiful- (nicmusic)",
+  "expected": "james blunt youre beautiful"
+ },
+ {
+  "raw": "im-calling-you",
+  "expected": "im calling you"
+ },
+ {
+  "raw": "Hello",
+  "expected": "Hello"
+ },
+ {
+  "raw": "guns_n roses_november_rain",
+  "expected": "guns n roses november rain"
+ },
+ {
+  "raw": "guns_n roses_november_rain- (nicmusic)",
+  "expected": "guns n roses november rain"
+ },
+ {
+  "raw": "frank_sinatra_my_way",
+  "expected": "frank sinatra my way"
+ },
+ {
+  "raw": "Go Your Own Way",
+  "expected": "Go Your Own Way"
+ },
+ {
+  "raw": "George Michael - Dance Floor",
+  "expected": "George Michael - Dance Floor"
+ },
+ {
+  "raw": "frank_sinatra_my_way- (nicmusic)",
+  "expected": "frank sinatra my way"
+ },
+ {
+  "raw": "Flowing Water Meditation (Download1Music.ir)",
+  "expected": "Flowing Water Meditation"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "famous singer {Melovy.ir}",
+  "expected": "famous singer"
+ },
+ {
+  "raw": "Eric Clapton - Tears In Heaven- (nicmusic)",
+  "expected": "Eric Clapton - Tears In Heaven"
+ },
+ {
+  "raw": "Eric Clapton - Tears In Heaven",
+  "expected": "Eric Clapton - Tears In Heaven"
+ },
+ {
+  "raw": "Ring My Bells",
+  "expected": "Ring My Bells"
+ },
+ {
+  "raw": "Enrique Iglesias - Ring My Bells",
+  "expected": "Enrique Iglesias - Ring My Bells"
+ },
+ {
+  "raw": "Enrique Iglesias - Ring My Bells- (nicmusic)",
+  "expected": "Enrique Iglesias - Ring My Bells"
+ },
+ {
+  "raw": "enrique eglasis 02",
+  "expected": "enrique eglasis 02"
+ },
+ {
+  "raw": "enrique eglasis 01",
+  "expected": "enrique eglasis 01"
+ },
+ {
+  "raw": "Cant Help Falling In Love",
+  "expected": "Cant Help Falling In Love"
+ },
+ {
+  "raw": "24",
+  "expected": "24"
+ },
+ {
+  "raw": "23",
+  "expected": "23"
+ },
+ {
+  "raw": "22",
+  "expected": "22"
+ },
+ {
+  "raw": "21",
+  "expected": "21"
+ },
+ {
+  "raw": "2021modern-talking-no-face-no-name-no",
+  "expected": "2021modern talking no face no name no"
+ },
+ {
+  "raw": "2021modern-talking-its",
+  "expected": "2021modern talking its"
+ },
+ {
+  "raw": "2021jingle-bells",
+  "expected": "2021jingle bells"
+ },
+ {
+  "raw": "2021gloomy-sunday",
+  "expected": "2021gloomy sunday"
+ },
+ {
+  "raw": "2021desperado_t2",
+  "expected": "2021desperado t2"
+ },
+ {
+  "raw": "20",
+  "expected": "20"
+ },
+ {
+  "raw": "19",
+  "expected": "19"
+ },
+ {
+  "raw": "17",
+  "expected": "17"
+ },
+ {
+  "raw": "Gipsy-Kings-Amor-Mio-(128)",
+  "expected": "Gipsy Kings Amor Mio (128)"
+ },
+ {
+  "raw": "Bon Jovi - It's My Life",
+  "expected": "Bon Jovi - It's My Life"
+ },
+ {
+  "raw": "Bon Jovi - Its My Life- (nicmusic)",
+  "expected": "Bon Jovi - Its My Life"
+ },
+ {
+  "raw": "Boombastic-Shaggy- (nicmusic)",
+  "expected": "Boombastic Shaggy"
+ },
+ {
+  "raw": "Boombastic",
+  "expected": "Boombastic"
+ },
+ {
+  "raw": "Dokhte Bandar Naze Vala Hamegi Begin Mashala [ MusicViral.ir ]",
+  "expected": "Dokhte Bandar Naze Vala Hamegi Begin Mashala"
+ }
+]

@@ -1,50 +1,39 @@
-import { useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { Heart, Pause, Play, SearchX, Shuffle } from 'lucide-react';
-import { CategoryArt, TrackArt } from '@/components/art';
-import { Shelf, StationCard, TrackCard, type ShelfItem } from '@/components/cards';
+import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { ChevronDown, Heart, Pause, Play, Search, SearchX, Shuffle, Undo2 } from 'lucide-react';
+import { TrackArt } from '@/components/art';
+import { TrackCardGrid } from '@/components/cards';
+import { GenreCover, genreGround } from '@/components/genre-art';
+import { GenreTiles, Genres, genreName } from '@/components/genres';
+import { Pill } from '@/components/playback-settings';
 import { ShareButton } from '@/components/share-button';
 import { NoticeButton, StateNotice } from '@/components/state-notice';
 import { SEARCH_INPUT_ID } from '@/components/top-bar';
-import { ENERGY_LEVELS, TrackChips, TrackRows, energyLabel, energyLevel, type EnergyLevel } from '@/components/track-row';
-import { NUMBER_LOCALE, fill, formatTime, trackCount, useLang } from '@/i18n';
+import { ENERGY_LEVELS, ROWS_PAGE, TrackChips, TrackRows, energyLabel, energyLevel, type EnergyLevel } from '@/components/track-row';
+import { fill, formatNumber, trackCount, useLang } from '@/i18n';
 import { useCollection } from '@/lib/collection';
-import { stationName, usePlayer } from '@/lib/player';
+import { builtInGenre } from '@/lib/genres';
+import { usePlayer } from '@/lib/player';
 import { routeHref } from '@/lib/route';
-import { searchLibrary } from '@/lib/search';
+import { matches, normalise, searchLibrary } from '@/lib/search';
+import { displayArtist, displayTitle, isLong } from '@/lib/title';
 import { ALL_STATION, stationTracks, type Category, type Library, type Track } from '@/lib/tracks';
 import { cn } from '@/lib/utils';
 
 /**
- * Main-panel views. Each starts with an `h1`-level heading for the view (focused on navigation
- * so screen readers land on the new content). Rows follow the catalogue: empty shelves are
- * hidden and a one-card shelf becomes a grid.
+ * Route views (v0.139, spec 3.3 / 5.7). Sub-routes start with an `h1` for the view (focused on
+ * navigation); on home the hero's `h1` is the page heading and `HomeView` holds the sections under
+ * Up next: Genres, DJ mixes, Yours, and one "All {n} tracks" link (D33). No list on any view puts
+ * more than 30 rows in the DOM at a time.
  */
-const LATEST_MAX = 10;
+/** Rows of "Liked" and "Recently played" shown on home before the link to the library. */
+const YOURS_ROWS = 3;
 
-function ViewHeading({ children, sr = false }: { children: string; sr?: boolean }) {
+function ViewHeading({ children, sr = false }: { children: ReactNode; sr?: boolean }) {
   return (
-    <h1 data-view-heading tabIndex={-1} className={sr ? 'sr-only' : 'px-1 text-3xl font-black tracking-tight outline-none [overflow-wrap:anywhere]'}>
+    <h1 data-view-heading tabIndex={-1} className={sr ? 'sr-only' : 'view-title'}>
       {children}
     </h1>
   );
-}
-
-function trackItems(tracks: readonly Track[], stationId: string): ShelfItem[] {
-  return tracks.map((track) => ({ key: track.id, node: <TrackCard track={track} stationId={stationId} /> }));
-}
-
-function stationItems(categories: readonly Category[], result = false): ShelfItem[] {
-  return categories.map((c) => ({ key: c.id, node: <StationCard category={c} result={result} /> }));
-}
-
-/** Manifest order is publish order, so the newest mixes are last: show them first. */
-function latestTracks(library: Library): Track[] {
-  return [...library.tracks].reverse().slice(0, LATEST_MAX);
-}
-
-/** Every mix, newest first (manifest order is publish order). */
-function allMixes(library: Library): Track[] {
-  return [...library.tracks].reverse();
 }
 
 function byIds(library: Library, ids: readonly string[]): Track[] {
@@ -52,151 +41,103 @@ function byIds(library: Library, ids: readonly string[]): Track[] {
   return ids.map((id) => map.get(id)).filter((t): t is Track => Boolean(t));
 }
 
-const PRIMARY_BTN =
-  'inline-flex h-12 items-center gap-2 rounded-full bg-[image:var(--brand-gradient)] px-6 text-sm font-bold text-white shadow-lg hover:brightness-110';
-const SECONDARY_BTN =
-  'inline-flex h-12 items-center gap-2 rounded-full border border-[var(--border)] px-5 text-sm font-bold text-[var(--foreground)] hover:bg-[color-mix(in_oklch,var(--foreground)_6%,transparent)]';
-const LINK_BTN =
-  'inline-flex h-11 items-center rounded-full border border-[var(--border)] px-5 text-sm font-bold hover:bg-[color-mix(in_oklch,var(--foreground)_6%,transparent)]';
+const PRIMARY_BTN = 'press inline-flex h-12 items-center gap-2 rounded-full bg-[image:var(--brand-gradient)] px-6 text-sm font-bold text-white shadow-lg hover:brightness-110';
+const SECONDARY_BTN = 'press inline-flex h-12 items-center gap-2 rounded-full border border-[var(--border)] px-5 text-sm font-bold text-[var(--foreground)] hover:bg-[var(--surface-hover)]';
+const LINK_BTN = 'inline-flex h-11 items-center rounded-full border border-[var(--border)] px-5 text-sm font-bold hover:bg-[var(--surface-hover)]';
 
-/** "Continue listening": last session's track + position (this device only), until something plays. */
-function ContinueCard() {
-  const { t, lang } = useLang();
-  const { resumePoint, resume, started, library } = usePlayer();
-  if (!resumePoint || started) return null;
-  const { track, position, stationId } = resumePoint;
-  const time = formatTime(position, lang);
-  const station = stationName(library.categories.find((c) => c.id === stationId), lang, t);
-  return (
-    <section aria-labelledby="continue-title" className="min-w-0">
-      <h2 id="continue-title" className="px-1 pb-2 text-xl font-black tracking-tight">
-        {t.app.continueListening}
-      </h2>
-      <button
-        type="button"
-        onClick={resume}
-        aria-label={fill(t.app.continueTrack, { title: track.title, time })}
-        className="card group flex w-full max-w-xl items-center gap-4 rounded-xl bg-[color-mix(in_oklch,var(--foreground)_6%,transparent)] p-2 pe-4 text-start"
-      >
-        <TrackArt track={track} className="h-16 w-16 rounded-lg shadow-lg shadow-black/40" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-base font-bold">
-            <bdi>{track.title}</bdi>
-          </span>
-          <span className="block truncate text-xs text-[var(--muted-foreground)]">
-            {position > 0 && (
-              <>
-                {fill(t.app.continueFrom, { time: '' })}
-                <span dir="ltr">{time}</span>
-                {' · '}
-              </>
-            )}
-            <bdi>{station}</bdi>
-          </span>
-        </span>
-        <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[image:var(--brand-gradient)] text-white shadow-lg">
-          <Play className="h-5 w-5 translate-x-[6%]" fill="currentColor" />
-        </span>
-      </button>
-    </section>
-  );
-}
-
-/** Full, newest-first list of every mix (shared by Home and the search landing). */
-function MixesList({ id, library }: { id: string; library: Library }) {
-  const { t } = useLang();
-  return (
-    <section aria-labelledby={`${id}-title`} className="min-w-0">
-      <h2 id={`${id}-title`} className="px-1 pb-2 text-xl font-black tracking-tight">
-        {t.app.allMixes}
-      </h2>
-      <TrackRows tracks={allMixes(library)} stationId={ALL_STATION} />
-    </section>
-  );
-}
-
-/** Station (category) browse row. Renders nothing until the manifest publishes real categories. */
-function StationsShelf() {
-  const { t } = useLang();
-  const { stations } = usePlayer();
-  const cats = stations.filter((c) => !c.synthetic);
-  return <Shelf id="home-stations" title={t.app.stationsRow} items={stationItems(cats)} layout="grid" showAllHref={routeHref({ name: 'search', q: '' })} />;
-}
-
-/** Warm→cool accent per mood, so the tiles read as distinct "rooms" rather than three grey chips. */
-const MOOD_COLOR: Record<EnergyLevel, string> = { calm: '#2BB6C4', medium: '#7C5CFF', high: '#FF6A3D' };
-
-function moodCount(library: Library, level: EnergyLevel): number {
-  return library.tracks.filter((track) => energyLevel(track.energy) === level).length;
-}
-
-/**
- * Browse by mood: a coloured tile per energy band that has at least one track, linking to the
- * All-tracks view pre-filtered to it. Hidden entirely when the catalogue carries no energy data,
- * so it never shows an empty band.
- */
-function MoodBrowse() {
+/** "All {n} tracks": the one way from home to the full list (D33). */
+function AllTracksLink() {
   const { t, lang } = useLang();
   const { library } = usePlayer();
-  const levels = ENERGY_LEVELS.filter((level) => moodCount(library, level) > 0);
-  if (levels.length === 0) return null;
   return (
-    <section aria-labelledby="home-mood-title" className="min-w-0">
-      <h2 id="home-mood-title" className="px-1 pb-2 text-xl font-black tracking-tight">
-        {t.app.browseMood}
-      </h2>
-      <ul className="card-grid">
-        {levels.map((level) => {
-          const style = { '--station': MOOD_COLOR[level] } as CSSProperties;
-          return (
-            <li key={level} className="min-w-0">
-              <a
-                href={routeHref({ name: 'all', energy: level })}
-                style={style}
-                className="card group flex aspect-[16/9] flex-col justify-end rounded-xl bg-[linear-gradient(135deg,color-mix(in_oklch,var(--station)_82%,black)_0%,color-mix(in_oklch,var(--station)_42%,var(--card))_100%)] p-3 text-start"
-              >
-                <span className="text-lg font-black leading-tight text-white">
-                  <bdi>{energyLabel(level, t)}</bdi>
-                </span>
-                <span className="text-xs font-semibold text-white/85">{trackCount(moodCount(library, level), lang, t)}</span>
-              </a>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+    <a href={routeHref({ name: 'all' })} className="more-btn self-center">
+      {fill(t.discover.allTracksLink, { n: formatNumber(library.tracks.length, lang) })}
+    </a>
   );
 }
 
-/**
- * Home / discovery landing: Continue-listening (with a resume point) + Recently-played + Stations
- * (only when categories exist) + Browse-by-mood (only when energy data exists) + the full "All mixes"
- * list. Discovery surfaces are each self-hiding, so a small catalogue never shows an empty row while
- * a richer one lights up automatically.
- */
-export function HomeView() {
+/** A heading with an optional "Show all" link at the inline end. */
+function SectionHead({ id, title, href, level = 2 }: { id: string; title: string; href?: string; level?: 2 | 3 }) {
   const { t } = useLang();
-  const { library } = usePlayer();
-  const { recent } = useCollection();
-  const recentTracks = byIds(library, recent).slice(0, LATEST_MAX);
+  const Tag = level === 2 ? 'h2' : 'h3';
   return (
-    <div className="flex flex-col gap-8">
-      <ViewHeading sr>{t.app.home}</ViewHeading>
-      <ContinueCard />
-      <Shelf id="row-recent" title={t.app.recent} items={trackItems(recentTracks, ALL_STATION)} />
-      <StationsShelf />
-      <MoodBrowse />
-      <MixesList id="home-mixes" library={library} />
+    <div className="flex min-h-11 items-center justify-between gap-3">
+      <Tag id={id} className={level === 2 ? 'section-title' : 'subsection-title'}>
+        {title}
+      </Tag>
+      {href && (
+        <a href={href} aria-describedby={id} className="inline-flex min-h-11 shrink-0 items-center text-[length:var(--text-meta)] font-bold text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:underline">
+          {t.app.showAll}
+        </a>
+      )}
     </div>
   );
 }
 
-/** Calm / Medium / High toggle chips (single choice; "All" clears). Only when the manifest has energy. */
+/** DJ mixes: the long tracks (10 minutes or more). A card plays it within All music. */
+function DjMixes() {
+  const { t } = useLang();
+  const { library } = usePlayer();
+  const mixes = useMemo(() => library.tracks.filter((track) => isLong(track.durationSec)), [library.tracks]);
+  if (mixes.length === 0) return null;
+  return (
+    <section aria-labelledby="home-mixes-title" className="min-w-0">
+      <SectionHead id="home-mixes-title" title={t.discover.djMixes} />
+      <TrackCardGrid tracks={mixes} stationId={ALL_STATION} />
+    </section>
+  );
+}
+
+/** Yours: liked and recently played, three rows each with a link to the library. Hidden when both are empty. */
+function Yours() {
+  const { t } = useLang();
+  const { library } = usePlayer();
+  const { liked, recent } = useCollection();
+  const likedTracks = byIds(library, liked).slice(0, YOURS_ROWS);
+  const recentTracks = byIds(library, recent).slice(0, YOURS_ROWS);
+  if (likedTracks.length === 0 && recentTracks.length === 0) return null;
+  const libraryHref = routeHref({ name: 'library' });
+  return (
+    <section aria-labelledby="home-yours-title" className="min-w-0">
+      <h2 id="home-yours-title" className="section-title flex min-h-11 items-center">
+        {t.discover.yours}
+      </h2>
+      <div className="yours-grid">
+        {likedTracks.length > 0 && (
+          <div className="min-w-0">
+            <SectionHead id="home-liked-title" title={t.app.liked} href={libraryHref} level={3} />
+            <TrackRows tracks={likedTracks} stationId={ALL_STATION} auto={false} />
+          </div>
+        )}
+        {recentTracks.length > 0 && (
+          <div className="min-w-0">
+            <SectionHead id="home-recent-title" title={t.app.recent} href={libraryHref} level={3} />
+            <TrackRows tracks={recentTracks} stationId={ALL_STATION} auto={false} />
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Home, under Up next (D33): Genres, DJ mixes, Yours, the All tracks link. Every section hides itself when empty. */
+export function HomeView() {
+  return (
+    <div className="flex flex-col gap-8">
+      <Genres />
+      <DjMixes />
+      <Yours />
+      <AllTracksLink />
+    </div>
+  );
+}
+
+/** Calm / Medium / High toggle chips (single choice; "All" clears). Only when the list has energy data. */
 function EnergyFilter({ value, onChange }: { value: EnergyLevel | null; onChange: (level: EnergyLevel | null) => void }) {
   const { t } = useLang();
   const options: (EnergyLevel | null)[] = [null, ...ENERGY_LEVELS];
   return (
-    <div role="group" aria-label={t.app.energyFilter} className="flex flex-wrap items-center gap-2 px-1">
+    <div role="group" aria-label={t.app.energyFilter} className="flex flex-wrap items-center gap-2">
       <span aria-hidden="true" className="text-sm font-bold text-[var(--muted-foreground)]">
         {t.app.energy}
       </span>
@@ -210,7 +151,7 @@ function EnergyFilter({ value, onChange }: { value: EnergyLevel | null; onChange
             onClick={() => onChange(level)}
             className={cn(
               'inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-bold transition-colors',
-              pressed ? 'border-transparent bg-[var(--foreground)] text-[var(--background)]' : 'border-[var(--border)] hover:bg-[color-mix(in_oklch,var(--foreground)_6%,transparent)]',
+              pressed ? 'border-transparent bg-[var(--foreground)] text-[var(--background)]' : 'border-[var(--border)] hover:bg-[var(--surface-hover)]',
             )}
           >
             {level ? energyLabel(level, t) : t.app.energyAll}
@@ -221,48 +162,116 @@ function EnergyFilter({ value, onChange }: { value: EnergyLevel | null; onChange
   );
 }
 
-export function TrackListView({ kind, energy: initialEnergy }: { kind: 'all' | 'latest'; energy?: EnergyLevel }) {
+type Kind = 'all' | 'songs' | 'long';
+
+/**
+ * A long track list with its controls (spec 5.7): the kind control (All / Songs / Long mixes with
+ * counts; hidden when the list has one kind; a native radio group, so arrow keys move), energy
+ * chips (only when the list carries energy data), an in-list filter field (lists longer than one
+ * page), a status line, and the rows, 30 at a time. Filtering matches the RAW and the cleaned title.
+ */
+function TrackList({ tracks, stationId, name, initialEnergy }: { tracks: readonly Track[]; stationId: string; name: string; initialEnergy?: EnergyLevel }) {
   const { t, lang } = useLang();
-  const { library } = usePlayer();
+  const [kind, setKind] = useState<Kind>('all');
   const [energy, setEnergy] = useState<EnergyLevel | null>(initialEnergy ?? null);
-  // A new deep link (e.g. a mood chip on Home) carries its own energy; follow it.
-  useEffect(() => {
-    setEnergy(initialEnergy ?? null);
-  }, [initialEnergy]);
-  if (kind === 'latest') {
-    const tracks = latestTracks(library);
-    return (
-      <div className="flex flex-col gap-6">
-        <ViewHeading>{t.app.latest}</ViewHeading>
-        <Shelf id="grid-latest" title={trackCount(tracks.length, lang, t)} items={trackItems(tracks, ALL_STATION)} layout="grid" />
-      </div>
-    );
-  }
-  const hasEnergy = library.tracks.some((track) => track.energy !== undefined);
-  const tracks = energy ? library.tracks.filter((track) => energyLevel(track.energy) === energy) : library.tracks;
+  const [text, setText] = useState('');
+  // A new deep link (`#/all?energy=`) carries its own energy; follow it.
+  useEffect(() => setEnergy(initialEnergy ?? null), [initialEnergy]);
+
+  const longCount = useMemo(() => tracks.filter((track) => isLong(track.durationSec)).length, [tracks]);
+  const songCount = tracks.length - longCount;
+  const hasKinds = longCount > 0 && songCount > 0;
+  const hasEnergy = useMemo(() => tracks.some((track) => track.energy !== undefined), [tracks]);
+  const hasFilter = tracks.length > ROWS_PAGE;
+  const query = normalise(text);
+
+  const shown = useMemo(
+    () =>
+      tracks.filter((track) => {
+        if (hasKinds && kind !== 'all' && isLong(track.durationSec) !== (kind === 'long')) return false;
+        if (energy && energyLevel(track.energy) !== energy) return false;
+        if (query && !matches(normalise(`${track.title} ${displayTitle(track.title)}`), query)) return false;
+        return true;
+      }),
+    [tracks, hasKinds, kind, energy, query],
+  );
+
+  const kinds: { value: Kind; label: string; count: number }[] = [
+    { value: 'all', label: t.discover.kindAll, count: tracks.length },
+    { value: 'songs', label: t.discover.kindSongs, count: songCount },
+    { value: 'long', label: t.discover.kindLong, count: longCount },
+  ];
+  const filterLabel = fill(t.discover.filterIn, { name });
+
   return (
-    <div className="flex flex-col gap-4">
-      <ViewHeading>{t.app.allTracks}</ViewHeading>
-      {hasEnergy && <EnergyFilter value={energy} onChange={setEnergy} />}
-      <p role="status" className="px-1 text-sm text-[var(--muted-foreground)]">
-        {tracks.length ? trackCount(tracks.length, lang, t) : t.app.noEnergyMatch}
+    <div className="flex flex-col gap-3">
+      {(hasKinds || hasEnergy || hasFilter) && (
+        <div className="flex flex-col gap-3">
+          {hasKinds && (
+            <div role="radiogroup" aria-label={t.discover.kindFilter} className="flex flex-wrap gap-2">
+              {kinds.map((option) => (
+                <Pill key={option.value} name={`kind-${stationId}`} checked={kind === option.value} onChange={() => setKind(option.value)}>
+                  {`${option.label} (${formatNumber(option.count, lang)})`}
+                </Pill>
+              ))}
+            </div>
+          )}
+          {hasEnergy && <EnergyFilter value={energy} onChange={setEnergy} />}
+          {hasFilter && (
+            <div className="relative w-full max-w-[480px]">
+              <Search aria-hidden="true" className="pointer-events-none absolute start-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-[var(--muted-foreground)]" />
+              <input
+                type="search"
+                dir="auto"
+                autoComplete="off"
+                maxLength={80}
+                value={text}
+                onChange={(e) => setText(e.currentTarget.value)}
+                aria-label={filterLabel}
+                placeholder={filterLabel}
+                className="search-input h-11 w-full rounded-full border border-transparent bg-[var(--surface-active)] ps-11 pe-4 text-sm font-semibold text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] hover:border-[var(--border)] focus:border-[var(--foreground)] focus:outline-none"
+              />
+            </div>
+          )}
+        </div>
+      )}
+      <p role="status" className="text-[length:var(--text-meta)] text-[var(--muted-foreground)]">
+        {shown.length ? trackCount(shown.length, lang, t) : query ? fill(t.app.noResults, { q: text.trim() }) : t.app.noEnergyMatch}
       </p>
-      <TrackRows tracks={tracks} stationId={ALL_STATION} />
+      <TrackRows key={`${kind}|${energy ?? ''}|${query}`} tracks={shown} stationId={stationId} />
     </div>
   );
 }
 
-/** Station page: colour hero (category colour, else the brand colour), Play + Shuffle, numbered track list. */
+/** `#/all` (and the retired `#/latest`): every track, in All music order. */
+export function TrackListView({ energy }: { energy?: EnergyLevel }) {
+  const { t } = useLang();
+  const { library } = usePlayer();
+  return (
+    <div className="flex flex-col gap-4">
+      <ViewHeading>{t.app.allTracks}</ViewHeading>
+      <TrackList tracks={library.tracks} stationId={ALL_STATION} name={t.app.allTracks} initialEnergy={energy} />
+    </div>
+  );
+}
+
+/**
+ * A genre's page (`#/station/<id>`): header (art 128, name, count), "Shuffle play" primary and "Play
+ * in order" secondary (no Shuffle under 3 tracks), then the list with its controls. A built-in genre
+ * with no tracks yet (a hand-typed link) says it is on the way and offers All music.
+ */
 export function StationPage({ id }: { id: string }) {
   const { t, lang } = useLang();
   const { library, playStation, shuffleStation, stationId, playing, toggle } = usePlayer();
   const category = library.categories.find((c) => c.id === id);
-  const tracks = stationTracks(library, id);
+  const builtIn = builtInGenre(id) ?? null;
+  const tracks = useMemo(() => stationTracks(library, id), [library, id]);
   if (!category || tracks.length === 0) {
+    const title = builtIn ? t.genres[builtIn.nameKey] : t.player.stationEmpty;
     return (
-      <div className="grid min-h-[50%] place-items-center">
-        <ViewHeading sr>{t.player.stationEmpty}</ViewHeading>
-        <StateNotice tone="neutral" title={t.player.stationEmpty} body={t.player.stationEmptyBody}>
+      <div className="grid min-h-[50dvh] place-items-center">
+        <ViewHeading sr>{title}</ViewHeading>
+        <StateNotice tone="neutral" title={title} body={builtIn ? t.genres.soonBody : t.player.stationEmptyBody}>
           <NoticeButton onClick={() => playStation(ALL_STATION)} primary>
             {t.player.playAll}
           </NoticeButton>
@@ -270,33 +279,30 @@ export function StationPage({ id }: { id: string }) {
       </div>
     );
   }
-  const name = stationName(category, lang, t);
+  const name = genreName(category, lang, t);
   const current = stationId === id;
   const active = current && playing;
-  // `color` is a validated `#RRGGBB` (tracks.ts). The hero fades into the panel colour, so the text
-  // near its bottom always sits on the dark card colour, whatever the station colour is.
-  const hero = { '--station': category.color ?? 'var(--primary)' } as CSSProperties;
+  const canShuffle = tracks.length >= 3;
   return (
-    <div className="flex flex-col gap-4">
-      <div
-        style={hero}
-        className="-mx-2 flex flex-wrap items-end gap-5 bg-[linear-gradient(to_bottom,color-mix(in_oklch,var(--station)_55%,var(--card))_0%,var(--card)_100%)] px-3 pb-4 pt-8 sm:-mx-4 sm:px-5"
-      >
-        <CategoryArt category={category} label={name} big className="aspect-square w-32 rounded-xl shadow-2xl shadow-black/50 sm:w-44" />
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-end gap-5 pt-2">
+        <GenreCover ground={genreGround({ category, builtIn })} motif={builtIn?.motif ?? 'generic'} cover={category.cover} className="h-32 w-32 shrink-0 rounded-2xl shadow-2xl shadow-black/50" />
         <div className="min-w-0 flex-1 basis-56">
-          <ViewHeading>{name}</ViewHeading>
-          <p className="mt-1 px-1 text-sm text-[var(--muted-foreground)]">{trackCount(tracks.length, lang, t)}</p>
+          <ViewHeading>
+            <bdi>{name}</bdi>
+          </ViewHeading>
+          <p className="mt-1 text-sm text-[var(--muted-foreground)]">{trackCount(tracks.length, lang, t)}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={() => (current ? toggle() : playStation(id))} aria-pressed={active} className={PRIMARY_BTN}>
-              {active ? <Pause className="h-4 w-4" fill="currentColor" aria-hidden="true" /> : <Play className="h-4 w-4 translate-x-[6%]" fill="currentColor" aria-hidden="true" />}
-              {active ? t.player.pause : t.player.playStation}
-            </button>
-            {tracks.length > 1 && (
-              <button type="button" onClick={() => shuffleStation(id)} className={SECONDARY_BTN}>
+            {canShuffle && (
+              <button type="button" onClick={() => shuffleStation(id)} className={PRIMARY_BTN}>
                 <Shuffle className="h-4 w-4" aria-hidden="true" />
                 {t.player.shufflePlay}
               </button>
             )}
+            <button type="button" onClick={() => (current ? toggle() : playStation(id))} aria-pressed={active} className={canShuffle ? SECONDARY_BTN : PRIMARY_BTN}>
+              {active ? <Pause className="h-4 w-4" fill="currentColor" aria-hidden="true" /> : <Play className="h-4 w-4 translate-x-[6%]" fill="currentColor" aria-hidden="true" />}
+              {active ? t.player.pause : t.discover.playInOrder}
+            </button>
           </div>
         </div>
       </div>
@@ -304,7 +310,7 @@ export function StationPage({ id }: { id: string }) {
         <h2 id="station-tracks-title" className="sr-only">
           {t.app.resultsTracks}
         </h2>
-        <TrackRows tracks={tracks} stationId={id} />
+        <TrackList key={id} tracks={tracks} stationId={id} name={name} />
       </section>
     </div>
   );
@@ -325,23 +331,23 @@ function onResultsKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
 export function SearchView({ q }: { q: string }) {
   const { t, lang } = useLang();
   const { library, stations } = usePlayer();
-  const { recent } = useCollection();
   const results = useMemo(() => searchLibrary(library, stations, q, t.player.allMusic), [library, stations, q, t]);
 
-  // No query yet: the search landing shows what to listen to — recently played (if any) above the
-  // full newest-first mixes list — instead of the lone "All music" station tile.
+  // No query yet: the search landing is a place to browse: the genres, then every track (30 at a time).
   if (!results) {
-    const recentTracks = byIds(library, recent).slice(0, LATEST_MAX);
     return (
       <div className="flex flex-col gap-8">
         <ViewHeading sr>{t.app.search}</ViewHeading>
-        <Shelf id="search-recent" title={t.app.recent} items={trackItems(recentTracks, ALL_STATION)} />
-        <MixesList id="search-mixes" library={library} />
+        <Genres />
+        <section aria-labelledby="search-all-title" className="min-w-0">
+          <SectionHead id="search-all-title" title={t.app.allTracks} />
+          <TrackRows tracks={library.tracks} stationId={ALL_STATION} />
+        </section>
       </div>
     );
   }
   const total = results.stations.length + results.tracks.length;
-  const count = total === 1 ? t.app.resultsOne : fill(t.app.resultsMany, { n: new Intl.NumberFormat(NUMBER_LOCALE[lang]).format(total) });
+  const count = total === 1 ? t.app.resultsOne : fill(t.app.resultsMany, { n: formatNumber(total, lang) });
   return (
     <div className="flex flex-col gap-8">
       <ViewHeading sr>{t.app.search}</ViewHeading>
@@ -363,13 +369,16 @@ export function SearchView({ q }: { q: string }) {
         <div id="search-results" onKeyDown={onResultsKeyDown} data-scroll-list className="flex flex-col gap-8">
           {results.tracks.length > 0 && (
             <section aria-labelledby="search-tracks-title" className="min-w-0">
-              <h2 id="search-tracks-title" className="px-1 pb-2 text-xl font-black tracking-tight">
-                {t.app.resultsTracks}
-              </h2>
-              <TrackRows tracks={results.tracks} stationId={ALL_STATION} result />
+              <SectionHead id="search-tracks-title" title={t.app.resultsTracks} />
+              <TrackRows key={q} tracks={results.tracks} stationId={ALL_STATION} result />
             </section>
           )}
-          <Shelf id="search-stations" title={t.app.resultsStations} items={stationItems(results.stations, true)} layout="grid" />
+          {results.stations.length > 0 && (
+            <section aria-labelledby="search-genres-title" className="min-w-0">
+              <SectionHead id="search-genres-title" title={t.genres.title} />
+              <GenreTiles categories={results.stations} result />
+            </section>
+          )}
         </div>
       )}
     </div>
@@ -388,9 +397,14 @@ export function TrackPage({ id }: { id: string }) {
     if (found) cueTrack(id);
   }, [id, found, cueTrack]);
 
+  const genresOf = useMemo(
+    () => (track ? track.categories.map((cid) => library.categories.find((c) => c.id === cid)).filter((c): c is Category => Boolean(c)) : []),
+    [track, library.categories],
+  );
+
   if (!track) {
     return (
-      <div className="grid min-h-[50%] place-items-center">
+      <div className="grid min-h-[50dvh] place-items-center">
         <ViewHeading sr>{t.app.trackNotFound}</ViewHeading>
         <StateNotice tone="neutral" title={t.app.trackNotFound} body={t.app.trackNotFoundBody}>
           <a href={routeHref({ name: 'search', q: '' })} className={LINK_BTN}>
@@ -402,18 +416,31 @@ export function TrackPage({ id }: { id: string }) {
   }
   const isCurrent = current.id === track.id && Boolean(current.src);
   const active = isCurrent && playing;
-  const stationsOf = track.categories.map((cid) => library.categories.find((c) => c.id === cid)).filter((c): c is Category => Boolean(c));
+  const title = displayTitle(track.title);
+  const artist = displayArtist(track.artist, track.title);
+  const raw = track.title.trim();
+  // "Original title: …": the raw manifest title stays reachable when the cleanup changed it (D19).
+  const [rawBefore, rawAfter = ''] = t.app.originalTitle.split('{title}');
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end gap-5 px-1 pt-2">
-        <TrackArt track={track} big className="aspect-square w-40 rounded-xl shadow-2xl shadow-black/50 sm:w-52" />
+      <div className="flex flex-wrap items-end gap-5 pt-2">
+        <TrackArt track={track} className="aspect-square w-40 rounded-2xl shadow-2xl shadow-black/50 sm:w-52" />
         <div className="min-w-0 flex-1 basis-56">
-          <p className="px-1 text-xs font-extrabold uppercase tracking-widest text-[var(--muted-foreground)]">{t.app.trackPage}</p>
-          <ViewHeading>{track.title}</ViewHeading>
-          <p className="mt-1 flex flex-wrap items-center gap-1.5 px-1 text-sm text-[var(--muted-foreground)]">
-            <bdi>{track.artist}</bdi>
+          <p className="text-[length:var(--text-meta)] font-bold text-[var(--muted-foreground)]">{t.app.trackPage}</p>
+          <ViewHeading>
+            <bdi>{title}</bdi>
+          </ViewHeading>
+          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-[var(--muted-foreground)]">
+            {artist && <bdi>{artist}</bdi>}
             <TrackChips track={track} lang={lang} t={t} />
           </p>
+          {raw !== title && (
+            <p className="mt-1 text-[length:var(--text-meta)] text-[var(--muted-foreground)] [overflow-wrap:anywhere]">
+              {rawBefore}
+              <bdi>{raw}</bdi>
+              {rawAfter}
+            </p>
+          )}
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button type="button" onClick={() => (isCurrent ? toggle() : playStation(ALL_STATION, track.id))} aria-pressed={active} className={PRIMARY_BTN}>
               {active ? <Pause className="h-4 w-4" fill="currentColor" aria-hidden="true" /> : <Play className="h-4 w-4 translate-x-[6%]" fill="currentColor" aria-hidden="true" />}
@@ -423,22 +450,75 @@ export function TrackPage({ id }: { id: string }) {
           </div>
         </div>
       </div>
-      {stationsOf.length > 0 && <Shelf id="track-stations" title={t.player.stations} items={stationItems(stationsOf)} layout="grid" />}
+      {genresOf.length > 0 && (
+        <section aria-labelledby="track-genres-title" className="min-w-0">
+          <SectionHead id="track-genres-title" title={t.genres.title} />
+          <GenreTiles categories={genresOf} />
+        </section>
+      )}
     </div>
   );
 }
 
 /**
- * "Your library" = the one home for a listener's own tracks: liked mixes first (where the heart
- * sends them), then Recently played. Empty only when both are — the heart's destination is always
- * clear once anything is saved.
+ * "Hidden from rotation ({n})" (spec 5.2): the disliked tracks, a collapsed disclosure at the end of
+ * the library. Each row has a restore button; nothing here deletes anything.
+ */
+function HiddenList() {
+  const { t, lang } = useLang();
+  const { library } = usePlayer();
+  const { disliked, setDisliked } = useCollection();
+  const [open, setOpen] = useState(false);
+  const tracks = byIds(library, disliked);
+  if (tracks.length === 0) return null;
+  return (
+    <section className="min-w-0">
+      <h2 className="m-0">
+        <button type="button" aria-expanded={open} aria-controls={open ? 'hidden-list' : undefined} onClick={() => setOpen((v) => !v)} className="disclosure-btn">
+          <span>{fill(t.app.hiddenList, { n: formatNumber(tracks.length, lang) })}</span>
+          <ChevronDown className={cn('h-4 w-4 shrink-0', open && 'rotate-180')} aria-hidden="true" />
+        </button>
+      </h2>
+      {open && (
+        <ul id="hidden-list" className="mt-1 flex flex-col gap-0.5">
+          {tracks.map((track) => {
+            const title = displayTitle(track.title);
+            return (
+              <li key={track.id} className="flex min-h-14 items-center gap-3 rounded-lg px-2 py-1.5">
+                <TrackArt track={track} className="h-11 w-11 rounded-md" />
+                <span dir="auto" className="title-line min-w-0 flex-1 truncate text-[length:var(--text-row)] font-semibold">
+                  <bdi>{title}</bdi>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDisliked(track.id, false)}
+                  aria-label={fill(t.app.restore, { title })}
+                  className="press tip-host tip-end relative grid h-11 w-11 shrink-0 place-items-center rounded-full text-[var(--foreground)] hover:bg-[var(--surface-hover)]"
+                >
+                  <Undo2 className="h-5 w-5" aria-hidden="true" />
+                  <span aria-hidden="true" className="tip">
+                    {t.app.undislike}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * "Your library": liked tracks first (where the heart sends them), then Recently played, then the
+ * tracks hidden from rotation. Everything stays on this device.
  */
 export function LibraryView() {
   const { t } = useLang();
   const { library } = usePlayer();
   const { liked, recent } = useCollection();
   const likedTracks = byIds(library, liked);
-  const recentTracks = byIds(library, recent).slice(0, LATEST_MAX);
+  const recentTracks = byIds(library, recent);
   const empty = likedTracks.length === 0 && recentTracks.length === 0;
   return (
     <div className="flex flex-col gap-8">
@@ -452,14 +532,19 @@ export function LibraryView() {
         </div>
       ) : (
         <>
-          {likedTracks.length > 0 ? (
-            <Shelf id="lib-liked" title={t.app.liked} items={trackItems(likedTracks, ALL_STATION)} layout="grid" />
-          ) : (
-            <p className="px-1 text-sm text-[var(--muted-foreground)]">{t.app.noLikedYet}</p>
+          <section aria-labelledby="lib-liked-title" className="min-w-0">
+            <SectionHead id="lib-liked-title" title={t.app.liked} />
+            {likedTracks.length > 0 ? <TrackRows tracks={likedTracks} stationId={ALL_STATION} /> : <p className="text-sm text-[var(--muted-foreground)]">{t.app.noLikedYet}</p>}
+          </section>
+          {recentTracks.length > 0 && (
+            <section aria-labelledby="lib-recent-title" className="min-w-0">
+              <SectionHead id="lib-recent-title" title={t.app.recent} />
+              <TrackRows tracks={recentTracks} stationId={ALL_STATION} />
+            </section>
           )}
-          <Shelf id="lib-recent" title={t.app.recent} items={trackItems(recentTracks, ALL_STATION)} layout="grid" />
         </>
       )}
+      <HiddenList />
     </div>
   );
 }

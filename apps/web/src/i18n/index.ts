@@ -28,6 +28,28 @@ export function formatTime(seconds: number, lang: Lang): string {
   return h > 0 ? `${one.format(h)}:${two.format(m)}:${two.format(s)}` : `${one.format(m)}:${two.format(s)}`;
 }
 
+/** Language digits without grouping ("12", "۱۲"). */
+export function formatNumber(n: number, lang: Lang): string {
+  return new Intl.NumberFormat(NUMBER_LOCALE[lang], { useGrouping: false }).format(n);
+}
+
+/**
+ * A duration in words for assistive tech: "12 minutes 40 seconds", "۵۸ دقیقه". Zero units are
+ * omitted; a zero length reads "0 seconds".
+ */
+export function spokenDuration(seconds: number, lang: Lang, t: Dict): string {
+  const total = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+  const unit = (n: number, one: string, many: string) => (n === 1 ? one : many.replace('{n}', formatNumber(n, lang)));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const parts: string[] = [];
+  if (h) parts.push(unit(h, t.player.hourOne, t.player.hourMany));
+  if (m) parts.push(unit(m, t.player.minuteOne, t.player.minuteMany));
+  if (s || !parts.length) parts.push(unit(s, t.player.secondOne, t.player.secondMany));
+  return parts.join(' ');
+}
+
 /** Fill `{name}` placeholders in a dictionary template (values are inserted as plain text). */
 export function fill(template: string, values: Record<string, string>): string {
   return template.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? values[key] : match));

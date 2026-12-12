@@ -24,6 +24,8 @@ import {
   type Library,
   type Track,
 } from './tracks';
+import { peekNext, type NextResult } from './next';
+import { displayArtist, displayTitle, hashIndex, seriesKey } from './title';
 
 /**
  * The one audio player behind the whole screen (stations, now playing, queue, transport, phone
@@ -56,94 +58,39 @@ import {
  * During a break `ad` is true: the UI shows "Advertisement", Next / Previous / seek are no-ops, pause
  * and resume work; picking another track or station ends the break. An ad that errors or stalls for
  * 5 s is skipped. Counters persist in `afrows.ads` (try/catch).
+ *
+ * v0.139: what plays next is ONE rule, `peekNext` (`lib/next.ts`), read by `advance`, Next, the
+ * crossfade preload and the "Then:" line (`upNext`): the listener's picks first (max 4, kept in
+ * `afrows.picks`), then the next queue entry that is not disliked / failed, and a station that cannot
+ * continue hands over to All music (D24, `handoverSeq` lets the UI say so). Disliked ids are pushed
+ * in by the collection through `setSkipIds` (the collection provider is a child of this one).
+ * `wantPlay` exposes the listener's intent so PLAY never lies while buffering (D17).
  */
-export const CHANNEL_KEYS = ['pop', 'traditional', 'rap', 'nostalgia', 'chill', 'podcast'] as const;
-export type ChannelKey = (typeof CHANNEL_KEYS)[number];
+export { hashIndex, seriesKey };
 
-/**
- * Cover palette: one hue per series, so a mix's colour means its series (not a random per-track
- * slot). Cohesive and low-chroma — every slot sits at the SAME oklch lightness/chroma (0.57 / 0.13)
- * and only the hue changes, so no cover shouts louder than another. The brand saffron/amber hue
- * (~80) is deliberately absent so covers never compete with the `--accent` active colour. Each slot
- * is a 2-stop gradient from its hue to that hue mixed toward near-black.
- */
-const COVER_HUES: Record<ChannelKey, number> = {
-  pop: 326, // pink
-  traditional: 20, // red
-  rap: 272, // blue-violet
-  nostalgia: 164, // teal
-  chill: 218, // cyan-blue
-  podcast: 110, // green
-};
+/** The ten cover hues (spec section 6). The amber band (55 to 105) is absent: amber means "playing". */
+export const COVER_HUE_SLOTS: readonly number[] = [20, 128, 160, 188, 216, 244, 272, 298, 326, 352];
 
-function hueGradient(hue: number): string {
-  const base = `oklch(0.57 0.13 ${hue})`;
-  return `linear-gradient(135deg, ${base} 0%, color-mix(in oklch, ${base} 45%, #0b0910) 100%)`;
-}
-
-/** CSS gradient art per palette slot — used when a track / station has no cover or colour. */
-export const CHANNEL_ART: Record<ChannelKey, string> = {
-  pop: hueGradient(COVER_HUES.pop),
-  traditional: hueGradient(COVER_HUES.traditional),
-  rap: hueGradient(COVER_HUES.rap),
-  nostalgia: hueGradient(COVER_HUES.nostalgia),
-  chill: hueGradient(COVER_HUES.chill),
-  podcast: hueGradient(COVER_HUES.podcast),
-};
-
-/** One neutral fallback (dark plum) for items with no series/colour — never a random slot. */
-export const NEUTRAL_ART = `linear-gradient(135deg, oklch(0.42 0.06 330) 0%, color-mix(in oklch, oklch(0.42 0.06 330) 45%, #0b0910) 100%)`;
-
-/** Gradient art by palette index (cycling) — index is a stable series key hash, not a track id. */
-export function trackArt(index: number): string {
-  return CHANNEL_ART[CHANNEL_KEYS[((index % CHANNEL_KEYS.length) + CHANNEL_KEYS.length) % CHANNEL_KEYS.length]];
-}
-
-/** Two-stop gradient from a validated `#RRGGBB` station colour, else the palette slot. */
-export function stationArt(color: string | null, index: number): string {
-  return color ? `linear-gradient(135deg, ${color} 0%, color-mix(in oklch, ${color} 45%, #0b0910) 100%)` : trackArt(index);
-}
-
-/** Stable small hash -> palette index (a series key or a category id). */
-export function hashIndex(id: string): number {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
-  return Math.abs(h);
+/** Hue slot of a hash (covers, wheel rim, generic genre art). */
+export function hueSlot(hash: number): number {
+  return COVER_HUE_SLOTS[hash % COVER_HUE_SLOTS.length];
 }
 
 /**
- * Series name of a mix: the title with any trailing number (and its separators) removed, folded to
- * lower case — e.g. "RokoshaA Vibes 3" -> "rokoshaa vibes", so "RokoshaA Vibes 1…5" share a series.
- * Empty when the title is only a number (then the cover uses the neutral fallback).
+ * Cover hue of a track: keyed by its series (so "Vibes 1…5" share a colour), otherwise by its id.
+ * The category colour and the artist field are never inputs (D22, D34). It also drives the hero's
+ * ambient tint (`--amb-h`) and `--station`.
  */
-export function seriesKey(title: string): string {
-  return title.replace(/[\s._#:·-]*\d+\s*$/u, '').trim().toLowerCase();
-}
-
-/** Colour of the first coloured category the track belongs to, else null. */
-export function trackColor(track: Track, library: Library): string | null {
-  for (const id of track.categories) {
-    const category = library.categories.find((c) => c.id === id);
-    if (category?.color) return category.color;
-  }
-  return null;
-}
-
-/** Hue (deg) of the palette slot a series key maps to. */
-function seriesHue(key: string): number {
-  const len = CHANNEL_KEYS.length;
-  return COVER_HUES[CHANNEL_KEYS[((hashIndex(key) % len) + len) % len]];
+export function coverHue(track: Pick<Track, 'id' | 'title'>): number {
+  return hueSlot(hashIndex(seriesKey(track.title) || track.id));
 }
 
 /**
- * One solid ambient colour for a track (the `--station` wash): its station colour, else the series
- * hue at the cover lightness/chroma, else the brand primary. Returned as a CSS colour string.
+ * One solid ambient colour for a track (the `--station` wash): its cover hue at L 0.57 C 0.13; the
+ * brand primary while there is no track. Returned as a CSS colour string.
  */
-export function trackStationColor(track: Track, library: Library): string {
-  const color = trackColor(track, library);
-  if (color) return color;
-  const key = seriesKey(track.title);
-  return key ? `oklch(0.57 0.13 ${seriesHue(key)})` : 'oklch(0.62 0.23 345)';
+export function trackStationColor(track: Track): string {
+  return track.src ? `oklch(0.57 0.13 ${coverHue(track)})` : 'oklch(0.62 0.23 345)';
 }
 
 /** Display name of a station in the current language ("All music" comes from i18n). */
@@ -169,6 +116,9 @@ const RESUME_KEY = 'afrows.resume';
 const RESUME_SAVE_MS = 5000;
 const FADE_STEP_MS = 100;
 const AD_COUNTERS_KEY = 'afrows.ads';
+const PICKS_KEY = 'afrows.picks';
+/** The listener queues at most this many picks (D1). */
+export const MAX_PICKS = 4;
 const AD_FEED_REFRESH_MS = 15 * 60_000;
 /** An ad that makes no progress for this long is skipped (fail-open: the music goes on). */
 const AD_STALL_MS = 5000;
@@ -229,6 +179,22 @@ interface PlayerState {
   durations: Readonly<Record<string, number>>;
   /** An ad break is playing: show "Advertisement"; next / previous / seek are disabled. */
   ad: boolean;
+  /** The listener wants music (set on the press, before any media event; cleared by pause / end of queue). */
+  wantPlay: boolean;
+  /** Track ids the listener picked to play next: max 4, in the order chosen (`afrows.picks`). */
+  picks: readonly string[];
+  /** Pick / un-pick a track. `full`: four are picked already; `blocked`: during an ad. */
+  togglePick: (id: string) => 'added' | 'removed' | 'full' | 'blocked';
+  /** What the automatic advance will play; `all` = the station is about to hand over. null = playback stops. */
+  upNext: { track: Track; source: 'pick' | 'station' | 'all' } | null;
+  /** Disliked ids (skipped by advance and Next), pushed in by `SkipBridge`. */
+  setSkipIds: (ids: ReadonlySet<string>) => void;
+  /** Go back to a track at a position (dislike Undo). */
+  restore: (point: { stationId: string; trackId: string; time: number }) => void;
+  /** Seconds into the loaded track right now (not state: read on demand, e.g. for the dislike Undo point). */
+  getTime: () => number;
+  /** Counts hand-overs to All music (D24) so the UI can raise "Playing from All music". */
+  handoverSeq: number;
   toggle: () => void;
   pause: () => void;
   next: () => void;
@@ -392,6 +358,16 @@ function readResume(): StoredResume | null {
   }
 }
 
+function readPicks(): string[] {
+  try {
+    const raw: unknown = JSON.parse(readStored(PICKS_KEY) ?? '[]');
+    if (!Array.isArray(raw)) return [];
+    return Array.from(new Set(raw.filter((v): v is string => typeof v === 'string' && TRACK_ID.test(v)))).slice(0, MAX_PICKS);
+  } catch {
+    return [];
+  }
+}
+
 /** iOS ignores (and reads back 1 for) element volume: no volume ramps there. */
 function probeVolumeControl(): boolean {
   if (typeof Audio === 'undefined') return false;
@@ -448,6 +424,27 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [online, setOnline] = useState(isOnline);
   /** The listener wants music (cleared by pause / end of queue) — used to resume after `online`. */
   const wantPlayRef = useRef(false);
+  const [wantPlay, setWantPlay] = useState(false);
+  const setWant = useCallback((want: boolean) => {
+    wantPlayRef.current = want;
+    setWantPlay(want);
+  }, []);
+  const failedRef = useRef(failed);
+  failedRef.current = failed;
+  const [picks, setPicksState] = useState<readonly string[]>(readPicks);
+  const picksRef = useRef(picks);
+  const setPicks = useCallback((next: readonly string[]) => {
+    picksRef.current = next;
+    setPicksState(next);
+    writeStored(PICKS_KEY, JSON.stringify(next));
+  }, []);
+  const [skipIds, setSkipState] = useState<ReadonlySet<string>>(() => new Set());
+  const skipRef = useRef(skipIds);
+  const setSkipIds = useCallback((ids: ReadonlySet<string>) => {
+    skipRef.current = ids;
+    setSkipState(ids);
+  }, []);
+  const [handoverSeq, setHandoverSeq] = useState(0);
   const errorStreakRef = useRef(0);
   const skipTimerRef = useRef(0);
 
@@ -511,6 +508,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setLibrary(lib);
         libraryRef.current = lib;
         setStatus(lib.tracks.length ? 'ready' : 'empty');
+        const known = new Set(lib.tracks.map((x) => x.id));
+        if (picksRef.current.some((id) => !known.has(id))) setPicks(picksRef.current.filter((id) => known.has(id)));
         const list = stationTracks(lib, stationRef.current);
         commitQueue(shuffleRef.current ? shuffled(list) : list, 0);
       })
@@ -518,7 +517,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (!controller.signal.aborted) setStatus('error');
       });
     return () => controller.abort();
-  }, [attempt, commitQueue]);
+  }, [attempt, commitQueue, setPicks]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
@@ -642,6 +641,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         positionRef.current = pos;
         setPosition(pos);
       }
+      // A picked track that starts (by any route) is no longer "next".
+      if (picksRef.current.includes(track.id)) setPicks(picksRef.current.filter((id) => id !== track.id));
       if (loadedIdRef.current !== track.id || !audio.currentSrc) {
         loadedIdRef.current = track.id;
         setProgress({ currentTime: 0, duration: track.durationSec ?? 0 });
@@ -660,7 +661,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
       const ctx = analysisRef.current?.context;
       if (ctx && ctx.state === 'suspended') void ctx.resume();
-      wantPlayRef.current = true;
+      setWant(true);
       setStarted(true);
       setLoading(true);
       audio.play().then(
@@ -676,7 +677,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         },
       );
     },
-    [applyVolume, endAdState, finishFade, getAudio, getAudios, tier, updateCounters],
+    [applyVolume, endAdState, finishFade, getAudio, getAudios, setPicks, setWant, tier, updateCounters],
   );
 
   /** Play ad `index` of the running break; past the last one, continue with the music. */
@@ -691,7 +692,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         endAdState();
         if (pos >= 0) startTrack(pos);
         else {
-          wantPlayRef.current = false;
+          setWant(false);
           setPlaying(false);
         }
         return;
@@ -705,7 +706,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audio.src = item.src;
       setProgress({ currentTime: 0, duration: item.durationS ?? 0 });
       setLoading(true);
-      wantPlayRef.current = true;
+      setWant(true);
       armAdWatch();
       audio.play().then(
         () => setBlocked(false),
@@ -752,7 +753,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   );
 
   const pause = useCallback(() => {
-    wantPlayRef.current = false;
+    setWant(false);
     finishFade();
     clearAdWatch();
     audioRef.current?.pause();
@@ -764,7 +765,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const brk = adBreakRef.current;
     if (brk && audio) {
       const index = brk.index;
-      wantPlayRef.current = true;
+      setWant(true);
       armAdWatch();
       audio.play().then(
         () => setBlocked(false),
@@ -790,20 +791,88 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     else play();
   }, [clearIssue, pause, play]);
 
+  const buildQueue = useCallback((id: string, keepId?: string) => {
+    const list = stationTracks(libraryRef.current, id);
+    return shuffleRef.current ? shuffled(list, keepId && list.some((t) => t.id === keepId) ? keepId : undefined) : list;
+  }, []);
+
+  /** The single "what plays next" rule (`lib/next.ts`), on the live refs. */
+  const peek = useCallback(
+    (manual: boolean): NextResult =>
+      peekNext({
+        queue: queueRef.current.map((x) => x.id),
+        position: positionRef.current,
+        picks: picksRef.current,
+        skip: skipRef.current,
+        failed: failedRef.current,
+        repeat: repeatRef.current,
+        manual,
+        stationId: stationRef.current,
+        allIds: libraryRef.current.tracks.map((x) => x.id),
+      }),
+    [],
+  );
+
+  /**
+   * Make a `peekNext` result real WITHOUT starting it: a pick is inserted right after the current
+   * entry (any other copy of it leaves the queue, so Prev, the queue list and the resume point keep
+   * working); a hand-over switches the station to All music. Returns the queue position to start,
+   * or -1 when playback stops.
+   */
+  const materialise = useCallback(
+    (result: NextResult): number => {
+      const pos = positionRef.current;
+      switch (result.kind) {
+        case 'repeat':
+          return pos;
+        case 'queue':
+          return result.position;
+        case 'pick': {
+          const lib = libraryRef.current;
+          const pick = lib.tracks.find((x) => x.id === result.id);
+          // Failed picks ahead of the chosen one are dropped with it.
+          const at = picksRef.current.indexOf(result.id);
+          setPicks(picksRef.current.slice(at + 1));
+          const list = queueRef.current.slice();
+          const currentId = list[pos]?.id;
+          if (!pick || pick.id === currentId) return pos < list.length - 1 ? pos + 1 : list.length > 0 ? 0 : -1;
+          const dup = list.findIndex((x) => x.id === pick.id);
+          if (dup >= 0) list.splice(dup, 1);
+          const here = dup >= 0 && dup < pos ? pos - 1 : pos;
+          list.splice(here + 1, 0, pick);
+          commitQueue(list, here);
+          return here + 1;
+        }
+        case 'leave': {
+          const currentId = queueRef.current[pos]?.id;
+          const list = buildQueue(ALL_STATION, currentId);
+          const target = list.findIndex((x) => x.id === result.id);
+          if (target < 0) return -1;
+          stationRef.current = ALL_STATION;
+          setStationId(ALL_STATION);
+          commitQueue(list, Math.max(0, list.findIndex((x) => x.id === currentId)));
+          setHandoverSeq((n) => n + 1);
+          return target;
+        }
+        default:
+          return -1;
+      }
+    },
+    [buildQueue, commitQueue, setPicks],
+  );
+
   /** `manual`: user pressed Next (wraps at the end); automatic advance obeys repeat. */
   const advance = useCallback(
     (manual: boolean) => {
-      const count = queueRef.current.length;
-      if (!count) return;
-      const pos = positionRef.current;
-      if (pos < count - 1) startTrack(pos + 1);
-      else if (manual || repeatRef.current === 'all') startTrack(0);
+      if (!queueRef.current.length) return;
+      const pos = materialise(peek(manual));
+      if (pos >= 0) startTrack(pos);
       else {
-        wantPlayRef.current = false;
+        setWant(false);
         setPlaying(false);
       }
     },
-    [startTrack],
+    [materialise, peek, setWant, startTrack],
   );
 
   const next = useCallback(() => {
@@ -844,11 +913,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     },
     [clearIssue, pause, startTrack],
   );
-
-  const buildQueue = useCallback((id: string, keepId?: string) => {
-    const list = stationTracks(libraryRef.current, id);
-    return shuffleRef.current ? shuffled(list, keepId && list.some((t) => t.id === keepId) ? keepId : undefined) : list;
-  }, []);
 
   const selectStation = useCallback(
     (id: string) => {
@@ -968,14 +1032,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     writeStored(RESUME_KEY, JSON.stringify({ s: stationRef.current, t: id, p: Math.floor(audio.currentTime || 0) }));
   }, []);
 
-  /** Queue position the automatic advance would play next, or -1 (end of queue, repeat off). */
-  const nextAutoPosition = useCallback((): number => {
-    const count = queueRef.current.length;
-    const pos = positionRef.current;
-    if (pos < count - 1) return pos + 1;
-    return repeatRef.current === 'all' && count > 0 ? 0 : -1;
-  }, []);
-
   /** Start queue entry `pos` on the spare element and ramp the two over `seconds`. */
   const startCrossfade = useCallback(
     (pos: number, seconds: number) => {
@@ -1085,7 +1141,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const sleepState = sleepRef.current;
         if (sleepState.endsAt !== null && now >= sleepState.endsAt) {
           setSleepState({ mode: 'off', endsAt: null });
-          wantPlayRef.current = false;
+          setWant(false);
           finishFade();
           audio.pause();
           return;
@@ -1118,13 +1174,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           duration > seconds * 3 &&
           duration - audio.currentTime <= seconds
         ) {
-          const nextPos = nextAutoPosition();
-          const nextTrack = nextPos >= 0 ? queueRef.current[nextPos] : undefined;
+          const upcoming = peek(false);
+          const nextId =
+            upcoming.kind === 'pick' || upcoming.kind === 'leave' ? upcoming.id : upcoming.kind === 'queue' ? queueRef.current[upcoming.position]?.id : undefined;
           // An ad break is due after this track: no fade, let it end so the break plays.
           const breakDue = isBreakDue(adFeedRef.current, recordNaturalEnd(adCountersRef.current), now);
-          if (nextTrack && nextTrack.id !== loadedIdRef.current && !breakDue) {
-            updateCounters(recordNaturalEnd(adCountersRef.current)); // the fade is a natural advance
-            startCrossfade(nextPos, seconds);
+          if (nextId && nextId !== loadedIdRef.current && !breakDue) {
+            const nextPos = materialise(upcoming);
+            if (nextPos >= 0) {
+              updateCounters(recordNaturalEnd(adCountersRef.current)); // the fade is a natural advance
+              startCrossfade(nextPos, seconds);
+            }
           }
         }
       };
@@ -1138,19 +1198,28 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         }
         if (sleepRef.current.mode === 'track') {
           setSleepState({ mode: 'off', endsAt: null });
-          wantPlayRef.current = false;
+          setWant(false);
           setPlaying(false);
           return;
         }
         // A natural end: the only place (with the crossfade above) where an ad break may start.
         updateCounters(recordNaturalEnd(adCountersRef.current));
-        if (tryBreak(repeatRef.current === 'one' ? positionRef.current : nextAutoPosition())) return;
         if (repeatRef.current === 'one') {
+          // Repeat-one: the automatic advance repeats and picks wait (Next consumes a pick).
+          if (tryBreak(positionRef.current)) return;
           audio.currentTime = 0;
           void audio.play().catch(() => setPlaying(false));
           return;
         }
-        advance(false);
+        // One rule for what follows (`peekNext`): a pick, the queue, or a hand-over to All music.
+        const nextPos = materialise(peek(false));
+        if (nextPos < 0) {
+          setWant(false);
+          setPlaying(false);
+          return;
+        }
+        if (tryBreak(nextPos)) return;
+        startTrack(nextPos);
       };
       const onError = () => {
         if (!active()) return;
@@ -1174,11 +1243,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           skipTimerRef.current = window.setTimeout(() => {
             skipTimerRef.current = 0;
             setIssue(null);
-            if (queueRef.current.length > 1) advance(true);
+            if (libraryRef.current.tracks.length > 1) advance(true);
             else setIssue('failed');
           }, SKIP_DELAY_MS);
         } else {
-          wantPlayRef.current = false;
+          setWant(false);
           setIssue('failed');
         }
       };
@@ -1202,11 +1271,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       };
     });
     return () => unbinds.forEach((unbind) => unbind());
-  }, [getAudios, advance, armAdWatch, clearAdWatch, finishFade, nextAutoPosition, saveResume, startCrossfade, tryBreak, updateCounters]);
+  }, [getAudios, advance, armAdWatch, clearAdWatch, finishFade, materialise, peek, saveResume, setWant, startCrossfade, startTrack, tryBreak, updateCounters]);
 
   // Leaving the page: keep the exact stop point.
   useEffect(() => {
     const onHide = () => {
+      // `.is-hidden` pauses the ambient loops (disc, buffering arc, backdrop) while the tab is hidden.
+      document.documentElement.classList.toggle('is-hidden', document.visibilityState === 'hidden');
       if (document.visibilityState === 'hidden') saveResume();
     };
     window.addEventListener('pagehide', saveResume);
@@ -1253,17 +1324,51 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     return { stationId: inStation ? savedResume.s : ALL_STATION, track, position: savedResume.p };
   }, [savedResume, status, library]);
 
+  /** Start `trackId` in station `sid` at `at` seconds (resume, dislike Undo). */
+  const playAt = useCallback(
+    (sid: string, trackId: string, at: number) => {
+      const audio = audioRef.current;
+      if (audio && loadedIdRef.current === trackId && Number.isFinite(audio.duration)) {
+        if (at < audio.duration - 10) audio.currentTime = at;
+      } else {
+        pendingSeekRef.current = at > 0 ? { id: trackId, position: at } : null;
+      }
+      playStation(sid, trackId);
+    },
+    [playStation],
+  );
+
   const resume = useCallback(() => {
     if (!resumePoint) return;
-    const { stationId: sid, track, position: at } = resumePoint;
-    const audio = audioRef.current;
-    if (audio && loadedIdRef.current === track.id && Number.isFinite(audio.duration)) {
-      if (at < audio.duration - 10) audio.currentTime = at;
-    } else {
-      pendingSeekRef.current = at > 0 ? { id: track.id, position: at } : null;
-    }
-    playStation(sid, track.id);
-  }, [resumePoint, playStation]);
+    playAt(resumePoint.stationId, resumePoint.track.id, resumePoint.position);
+  }, [resumePoint, playAt]);
+
+  const restore = useCallback(
+    (point: { stationId: string; trackId: string; time: number }) => {
+      const lib = libraryRef.current;
+      if (!lib.tracks.some((x) => x.id === point.trackId)) return;
+      const inStation = stationTracks(lib, point.stationId).some((x) => x.id === point.trackId);
+      playAt(inStation ? point.stationId : ALL_STATION, point.trackId, Math.max(0, Math.floor(point.time)));
+    },
+    [playAt],
+  );
+
+  const getTime = useCallback(() => audioRef.current?.currentTime ?? 0, []);
+
+  const togglePick = useCallback(
+    (id: string): 'added' | 'removed' | 'full' | 'blocked' => {
+      if (adBreakRef.current || !TRACK_ID.test(id)) return 'blocked';
+      const current = picksRef.current;
+      if (current.includes(id)) {
+        setPicks(current.filter((x) => x !== id));
+        return 'removed';
+      }
+      if (current.length >= MAX_PICKS) return 'full';
+      setPicks([...current, id]);
+      return 'added';
+    },
+    [setPicks],
+  );
 
   useEffect(
     () => () => {
@@ -1335,9 +1440,33 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // The @property gate in styles.css animates the change (~800ms); the Now-Playing panel and the
   // bottom bar read it for their soft radial wash, and the seek fill for its gradient.
   useEffect(() => {
-    document.documentElement.style.setProperty('--station', trackStationColor(track, library));
-  }, [track, library]);
+    document.documentElement.style.setProperty('--station', trackStationColor(track));
+  }, [track]);
   const stations = useMemo(() => visibleStations(library), [library]);
+
+  // What the automatic advance will play (the "Then:" line reads it before it happens, D24).
+  const upNext = useMemo<PlayerState['upNext']>(() => {
+    if (!queue.length) return null;
+    const result = peekNext({
+      queue: queue.map((x) => x.id),
+      position,
+      picks,
+      skip: skipIds,
+      failed,
+      repeat,
+      manual: false,
+      stationId,
+      allIds: library.tracks.map((x) => x.id),
+    });
+    const byId = (id: string) => library.tracks.find((x) => x.id === id);
+    if (result.kind === 'repeat') return queue[position] ? { track: queue[position], source: 'station' } : null;
+    if (result.kind === 'queue') return queue[result.position] ? { track: queue[result.position], source: 'station' } : null;
+    if (result.kind === 'pick' || result.kind === 'leave') {
+      const found = byId(result.id);
+      return found ? { track: found, source: result.kind === 'pick' ? 'pick' : 'all' } : null;
+    }
+    return null;
+  }, [queue, position, picks, skipIds, failed, repeat, stationId, library]);
   const stationIndex = Math.max(0, stations.findIndex((c) => c.id === stationId));
   const album = stationName(station, lang, t);
 
@@ -1353,8 +1482,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (track === NO_TRACK) return;
     const art = track.cover ?? station?.cover ?? null;
     session.metadata = new MediaMetadata({
-      title: track.title,
-      artist: track.artist,
+      title: displayTitle(track.title),
+      artist: displayArtist(track.artist, track.title),
       album,
       artwork: art ? [{ src: art, sizes: '512x512' }] : [],
     });
@@ -1422,6 +1551,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       muted,
       durations,
       ad,
+      wantPlay,
+      picks,
+      togglePick,
+      upNext,
+      setSkipIds,
+      restore,
+      getTime,
+      handoverSeq,
       toggle,
       pause,
       next,
@@ -1448,7 +1585,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }),
     [
       library, status, reload, stations, stationId, station, stationIndex, queue, position, track, playing, loading,
-      blocked, started, issue, failed, online, shuffle, repeat, volume, muted, durations, ad, toggle, pause, next, prev,
+      blocked, started, issue, failed, online, shuffle, repeat, volume, muted, durations, ad, wantPlay, picks, togglePick, upNext,
+      setSkipIds, restore, getTime, handoverSeq, toggle, pause, next, prev,
       seek, seekBy, jumpTo, selectStation, playStation, shuffleStation, cueTrack, resumePoint, resume, sleep, setSleep,
       crossfade, setCrossfade, crossfadeSupported, toggleShuffle, cycleRepeat, setVolume, toggleMute, retryTrack,
     ],

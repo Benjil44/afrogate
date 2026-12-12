@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 
 /**
  * Hash routes for the main panel (no router library: ~20 kB gzip saved).
- *   #/            home          #/library     liked mixes       #/all       all tracks
- *   #/search?q=   search        #/station/<id> one station       #/latest    latest mixes
+ *   #/            home          #/library      your library      #/all       all tracks
+ *   #/search?q=   search        #/station/<id> one genre
  *   #/track/<id>  one track (share links: cued, plays on the first tap)
- * The old `#/browse` hash now lands on search (Browse was merged into search, 0.136 redesign).
+ * The old `#/browse` hash lands on search (Browse was merged into search, 0.136 redesign) and the
+ * old `#/latest` on `#/all` (v0.139).
  * Legacy `#station=<id>` maps to the station route; anything else (old landing anchors such as
  * `#vpn` / `#pricing`) lands on home.
  */
@@ -20,7 +21,6 @@ export type Route =
   | { name: 'home' }
   | { name: 'library' }
   | { name: 'all'; energy?: RouteEnergy }
-  | { name: 'latest' }
   | { name: 'search'; q: string }
   | { name: 'station'; id: string }
   | { name: 'track'; id: string };
@@ -51,7 +51,8 @@ export function parseHash(hash: string): Route {
       return energy ? { name: 'all', energy } : { name: 'all' };
     }
     case 'latest':
-      return { name: 'latest' };
+      // Retired route (v0.139): the list of every track.
+      return { name: 'all' };
     case 'search': {
       let q = '';
       try {
@@ -116,12 +117,4 @@ export function useHashRoute(): [Route, (route: Route, options?: { replace?: boo
 /** Absolute share URL of a track (same page, `#/track/<id>`). */
 export function trackShareUrl(id: string): string {
   return `${window.location.origin}${window.location.pathname}${routeHref({ name: 'track', id })}`;
-}
-
-/** Two routes point at the same view (for `aria-current`). */
-export function sameSection(a: Route, b: Route['name']): boolean {
-  if (b === 'home') return a.name === 'home' || a.name === 'all' || a.name === 'latest' || a.name === 'track';
-  // Station pages have no nav item of their own; they sit under Search (where stations are browsed).
-  if (b === 'search') return a.name === 'search' || a.name === 'station';
-  return a.name === b;
 }

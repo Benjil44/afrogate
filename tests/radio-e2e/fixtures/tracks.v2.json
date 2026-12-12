@@ -1,0 +1,408 @@
+{
+  "version": 2,
+  "generatedAt": "2026-12-12T00:00:00.000Z",
+  "categories": [
+    {
+      "id": "chill",
+      "name": {
+        "fa": "چیل",
+        "en": "Chill"
+      },
+      "sort": 0,
+      "color": "#8D99AE",
+      "cover": null
+    },
+    {
+      "id": "irani-party",
+      "name": {
+        "fa": "ایرانی شاد",
+        "en": "Irani Party"
+      },
+      "sort": 1,
+      "color": "#F15BB5",
+      "cover": null
+    },
+    {
+      "id": "persian-pop",
+      "name": {
+        "fa": "پاپ فارسی",
+        "en": "Persian pop"
+      },
+      "sort": 3,
+      "color": "#E07A5F",
+      "cover": null
+    },
+    {
+      "id": "foreign-selection",
+      "name": {
+        "fa": "Foreign Selection",
+        "en": "Foreign Selection"
+      },
+      "sort": 8,
+      "color": "#3BA7C9",
+      "cover": null
+    },
+    {
+      "id": "foreign-dance",
+      "name": {
+        "fa": "شاد خارجی",
+        "en": "International dance"
+      },
+      "sort": 9,
+      "color": null,
+      "cover": null
+    },
+    {
+      "id": "gym",
+      "name": {
+        "fa": "باشگاه",
+        "en": "Gym"
+      },
+      "sort": 10,
+      "color": null,
+      "cover": null
+    },
+    {
+      "id": "love",
+      "name": {
+        "fa": "عاشقانه",
+        "en": "Love"
+      },
+      "sort": 11,
+      "color": null,
+      "cover": null
+    }
+  ],
+  "tracks": [
+    {
+      "id": "t01",
+      "title": "Dokhte Bandar Naze Vala Hamegi Begin Mashala [ MusicViral.ir ]",
+      "artist": "نیک موزیک - جناب موزیک",
+      "file": "a01.wav",
+      "durationSec": 40,
+      "categories": []
+    },
+    {
+      "id": "t02",
+      "title": "Boombastic-Shaggy- (nicmusic)",
+      "artist": "Shaggy",
+      "file": "a02.wav",
+      "durationSec": 40,
+      "categories": [
+        "foreign-dance"
+      ]
+    },
+    {
+      "id": "t03",
+      "title": "یک عنوان بسیار طولانی فارسی برای آزمایش بریده شدن متن در همه جاهای صفحه",
+      "artist": "خواننده",
+      "file": "a03.wav",
+      "durationSec": 40,
+      "categories": []
+    },
+    {
+      "id": "t04",
+      "title": "A Very Long Song Title That Keeps Going And Going Without Any Break For Testing Overflow Behaviour Everywhere",
+      "artist": "Someone",
+      "file": "a04.wav",
+      "durationSec": 40,
+      "categories": []
+    },
+    {
+      "id": "dup-1",
+      "title": "famous singer",
+      "artist": "famous singer",
+      "file": "a05.wav",
+      "durationSec": 40,
+      "categories": [
+        "irani-party"
+      ]
+    },
+    {
+      "id": "dup-2",
+      "title": "famous singer",
+      "artist": "famous singer",
+      "file": "a06.wav",
+      "durationSec": 40,
+      "categories": [
+        "irani-party"
+      ]
+    },
+    {
+      "id": "dup-3",
+      "title": "famous singer",
+      "artist": "famous singer",
+      "file": "a07.wav",
+      "durationSec": 40,
+      "categories": []
+    },
+    {
+      "id": "dup-4",
+      "title": "famous singer",
+      "artist": "famous singer",
+      "file": "a08.wav",
+      "durationSec": 40,
+      "categories": []
+    },
+    {
+      "id": "dup-5",
+      "title": "famous singer",
+      "artist": "famous singer",
+      "file": "a09.wav",
+      "durationSec": 40,
+      "categories": []
+    },
+    {
+      "id": "dup-6",
+      "title": "famous singer",
+      "artist": "famous singer",
+      "file": "a10.wav",
+      "durationSec": 40,
+      "categories": []
+    },
+    {
+      "id": "only-chill",
+      "title": "Calm Waters",
+      "artist": "Chill Artist",
+      "file": "a11.wav",
+      "durationSec": 40,
+      "categories": [
+        "chill"
+      ]
+    },
+    {
+      "id": "only-pop",
+      "title": "Gole Sorkh",
+      "artist": "Pop Artist",
+      "file": "a12.wav",
+      "durationSec": 40,
+      "categories": [
+        "persian-pop"
+      ]
+    },
+    {
+      "id": "t13",
+      "title": "Foreign Hit 1",
+      "artist": "Artist 1",
+      "file": "a13.wav",
+      "durationSec": 40,
+      "categories": [
+        "foreign-selection"
+      ],
+      "energy": 2,
+      "bpm": 101
+    },
+    {
+      "id": "t14",
+      "title": "Foreign Hit 2",
+      "artist": "Artist 2",
+      "file": "a14.wav",
+      "durationSec": 40,
+      "categories": [
+        "foreign-selection"
+      ],
+      "energy": 3,
+      "bpm": 102
+    },
+    {
+      "id": "t15",
+      "title": "Foreign Hit 3",
+      "artist": "Artist 3",
+      "file": "a15.wav",
+      "durationSec": 40,
+      "categories": [
+        "foreign-selection"
+      ],
+      "energy": 4,
+      "bpm": 103
+    },
+    {
+      "id": "t16",
+      "title": "Foreign Hit 4",
+      "artist": "Artist 4",
+      "file": "a16.wav",
+      "durationSec": 40,
+      "categories": [
+        "foreign-selection"
+      ],
+      "energy": 5,
+      "bpm": 104
+    },
+    {
+      "id": "t17",
+      "title": "Foreign Hit 5",
+      "artist": "Artist 5",
+      "file": "a17.wav",
+      "durationSec": 40,
+      "categories": [
+        "foreign-selection"
+      ],
+      "energy": 1,
+      "bpm": 105
+    },
+    {
+      "id": "t18",
+      "title": "Foreign Hit 6",
+      "artist": "Artist 6",
+      "file": "a18.wav",
+      "durationSec": 40,
+      "categories": [
+        "foreign-selection"
+      ],
+      "energy": 2,
+      "bpm": 106
+    },
+    {
+      "id": "t19",
+      "title": "Foreign Hit 7",
+      "artist": "Artist 7",
+      "file": "a19.wav",
+      "durationSec": 40,
+      "categories": [
+        "foreign-selection"
+      ],
+      "energy": 3,
+      "bpm": 107
+    },
+    {
+      "id": "t20",
+      "title": "Foreign Hit 8",
+      "artist": "Artist 8",
+      "file": "a20.wav",
+      "durationSec": 40,
+      "categories": [
+        "foreign-selection"
+      ],
+      "energy": 4,
+      "bpm": 108
+    },
+    {
+      "id": "t21",
+      "title": "Dance Floor A",
+      "artist": "DJ 1",
+      "file": "a21.wav",
+      "durationSec": 40,
+      "categories": [
+        "foreign-dance"
+      ]
+    },
+    {
+      "id": "t22",
+      "title": "Dance Floor B",
+      "artist": "DJ 2",
+      "file": "a22.wav",
+      "durationSec": 40,
+      "categories": [
+        "foreign-dance"
+      ]
+    },
+    {
+      "id": "t23",
+      "title": "Dance Floor C",
+      "artist": "DJ 3",
+      "file": "a23.wav",
+      "durationSec": 40,
+      "categories": [
+        "foreign-dance"
+      ]
+    },
+    {
+      "id": "t24",
+      "title": "Dance Floor D",
+      "artist": "DJ 4",
+      "file": "a24.wav",
+      "durationSec": 40,
+      "categories": [
+        "foreign-dance"
+      ]
+    },
+    {
+      "id": "only-gym",
+      "title": "Iron Pulse",
+      "artist": "Gym DJ",
+      "file": "a25.wav",
+      "durationSec": 40,
+      "categories": [
+        "gym"
+      ]
+    },
+    {
+      "id": "t26",
+      "title": "Love Letter 1",
+      "artist": "Singer 1",
+      "file": "a26.wav",
+      "durationSec": 40,
+      "categories": [
+        "love"
+      ]
+    },
+    {
+      "id": "t27",
+      "title": "Love Letter 2",
+      "artist": "Singer 2",
+      "file": "a27.wav",
+      "durationSec": 40,
+      "categories": [
+        "love"
+      ]
+    },
+    {
+      "id": "t28",
+      "title": "Love Letter 3",
+      "artist": "Singer 3",
+      "file": "a28.wav",
+      "durationSec": 40,
+      "categories": [
+        "love"
+      ]
+    },
+    {
+      "id": "mix-58",
+      "title": "DJ Rokoshaa Night Mix",
+      "artist": "DJ Rokoshaa",
+      "file": "long1.wav",
+      "durationSec": 3480,
+      "categories": []
+    },
+    {
+      "id": "mix-12",
+      "title": "DJ Rokoshaa Short Mix",
+      "artist": "DJ Rokoshaa",
+      "file": "mid1.wav",
+      "durationSec": 700,
+      "categories": []
+    },
+    {
+      "id": "t31",
+      "title": "Filler Song 1",
+      "artist": "Filler 1",
+      "file": "a31.wav",
+      "durationSec": 40,
+      "categories": []
+    },
+    {
+      "id": "t32",
+      "title": "Filler Song 2",
+      "artist": "Filler 2",
+      "file": "a32.wav",
+      "durationSec": 40,
+      "categories": []
+    },
+    {
+      "id": "t33",
+      "title": "Filler Song 3",
+      "artist": "Filler 3",
+      "file": "a33.wav",
+      "durationSec": 40,
+      "categories": []
+    },
+    {
+      "id": "t34",
+      "title": "Filler Song 4",
+      "artist": "Filler 4",
+      "file": "a34.wav",
+      "durationSec": 40,
+      "categories": []
+    }
+  ]
+}

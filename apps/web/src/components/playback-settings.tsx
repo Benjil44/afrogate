@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Moon, X } from 'lucide-react';
+import { Moon, Repeat, Repeat1, Shuffle, X } from 'lucide-react';
 import { Overlay } from '@/components/overlay';
 import { IconButton } from '@/components/transport';
 import { NUMBER_LOCALE, fill, useLang, type Dict, type Lang } from '@/i18n';
@@ -8,10 +8,15 @@ import { cn } from '@/lib/utils';
 
 /**
  * Sleep timer (15 / 30 / 60 min, end of track; this session only) and crossfade (off / 3 s / 6 s;
- * stored on this device) in one small dialog, opened from a moon button in the player bar and the
- * phone sheet. Options are native radio groups (arrow keys move, labels are the targets, >= 44px).
+ * stored on this device) in one small dialog, opened from a moon button in the hero's stage corner
+ * and the dock. Options are native radio groups (arrow keys move, labels are the targets, >= 44px).
+ *
+ * v0.139: under 1024px the dialog also holds Shuffle and Repeat (spec 3.4: on phones they are
+ * demoted here and to the S / R keys; from 1024px they sit in the hero's action row), and it says
+ * once that suggestions are worked out on this device (`upnext.localNote`).
  */
-function useMinuteTick(enabled: boolean): number {
+/** `Date.now()`, refreshed every 15 s while `enabled` (the sleep-timer countdown text). */
+export function useMinuteTick(enabled: boolean): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!enabled) return;
@@ -21,6 +26,10 @@ function useMinuteTick(enabled: boolean): number {
   }, [enabled]);
   return now;
 }
+
+const TOGGLE_BTN =
+  'inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--border)] px-4 text-sm font-bold text-[var(--foreground)] hover:bg-[var(--surface-hover)] disabled:cursor-default disabled:opacity-50';
+const TOGGLE_ON = 'border-transparent bg-[var(--foreground)] text-[var(--background)] hover:bg-[var(--foreground)]';
 
 function num(n: number, lang: Lang): string {
   return new Intl.NumberFormat(NUMBER_LOCALE[lang]).format(n);
@@ -43,7 +52,7 @@ function crossfadeLabel(seconds: Crossfade, lang: Lang, t: Dict): string {
   return seconds === 0 ? t.player.crossfadeOff : fill(t.player.crossfadeSeconds, { n: num(seconds, lang) });
 }
 
-function Pill({ name, checked, disabled, onChange, children }: { name: string; checked: boolean; disabled?: boolean; onChange: () => void; children: string }) {
+export function Pill({ name, checked, disabled, onChange, children }: { name: string; checked: boolean; disabled?: boolean; onChange: () => void; children: string }) {
   return (
     <label className={cn('relative inline-flex', disabled ? 'cursor-default opacity-50' : 'cursor-pointer')}>
       <input type="radio" name={name} checked={checked} disabled={disabled} onChange={onChange} className="peer sr-only" />
@@ -61,7 +70,7 @@ function Pill({ name, checked, disabled, onChange, children }: { name: string; c
 
 export function PlaybackSettingsButton({ size, className }: { size?: 'sm' | 'md'; className?: string }) {
   const { t, lang } = useLang();
-  const { sleep, setSleep, crossfade, setCrossfade, crossfadeSupported } = usePlayer();
+  const { sleep, setSleep, crossfade, setCrossfade, crossfadeSupported, shuffle, toggleShuffle, repeat, cycleRepeat, queue } = usePlayer();
   const [open, setOpen] = useState(false);
   const active = sleep.mode !== 'off';
   const now = useMinuteTick(active);
@@ -119,6 +128,18 @@ export function PlaybackSettingsButton({ size, className }: { size?: 'sm' | 'md'
             </div>
             <p className="text-sm text-[var(--muted-foreground)]">{crossfadeSupported ? t.player.settingsNote : t.player.crossfadeUnsupported}</p>
           </fieldset>
+          {/* Phones and tablets: shuffle and repeat live here (the hero's action row has them from 1024px). */}
+          <div className="flex flex-wrap gap-2 lg:hidden">
+            <button type="button" aria-pressed={shuffle} disabled={queue.length < 2} onClick={toggleShuffle} className={cn(TOGGLE_BTN, shuffle && TOGGLE_ON)}>
+              <Shuffle className="h-[18px] w-[18px]" aria-hidden="true" />
+              {t.player.shuffle}
+            </button>
+            <button type="button" aria-pressed={repeat !== 'off'} onClick={cycleRepeat} className={cn(TOGGLE_BTN, repeat !== 'off' && TOGGLE_ON)}>
+              {repeat === 'one' ? <Repeat1 className="h-[18px] w-[18px]" aria-hidden="true" /> : <Repeat className="h-[18px] w-[18px]" aria-hidden="true" />}
+              {repeat === 'one' ? t.player.repeatOne : repeat === 'all' ? t.player.repeatAll : t.player.repeatOff}
+            </button>
+          </div>
+          <p className="text-sm text-[var(--muted-foreground)]">{t.upnext.localNote}</p>
         </div>
       </Overlay>
     </>

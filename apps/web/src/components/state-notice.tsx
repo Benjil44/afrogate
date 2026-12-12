@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { CloudOff, Music2, RotateCw } from 'lucide-react';
 import { useLang } from '@/i18n';
+import { usePlayer } from '@/lib/player';
 import { cn } from '@/lib/utils';
 
 /**
@@ -69,4 +70,43 @@ export function NoticeButton({ onClick, children, primary = false, icon = false 
       {children}
     </button>
   );
+}
+
+/**
+ * Library-level states: loading skeleton, manifest error with Retry, empty library. Returns null
+ * when the library is ready. The hero shows the error / empty notice in its title slot; sub-routes
+ * show all three.
+ */
+export function LibraryState() {
+  const { t } = useLang();
+  const { status, reload } = usePlayer();
+  if (status === 'loading') return <LoadingSkeleton />;
+  if (status === 'error')
+    return (
+      <StateNotice tone="error" title={t.player.errorTitle} body={t.player.errorBody}>
+        <NoticeButton onClick={reload} icon primary>
+          {t.player.retry}
+        </NoticeButton>
+      </StateNotice>
+    );
+  if (status === 'empty') return <StateNotice tone="neutral" title={t.player.emptyTitle} body={t.player.emptyBody} />;
+  return null;
+}
+
+/** The playback notice with the highest priority (spec 5.1: a track issue outranks "offline"). */
+export interface PlaybackNotice {
+  kind: 'skipping' | 'failed' | 'offline';
+  text: string;
+  /** `failed` only: play the track again. */
+  retry?: () => void;
+}
+
+/** Track issue / connectivity notice as data: the hero status line renders it in one 20px line. */
+export function usePlaybackNotice(): PlaybackNotice | null {
+  const { t } = useLang();
+  const { issue, online, started, retryTrack } = usePlayer();
+  if (issue === 'skipping') return { kind: 'skipping', text: t.player.skipping };
+  if (issue === 'failed') return { kind: 'failed', text: t.player.trackFailed, retry: retryTrack };
+  if (!online && started) return { kind: 'offline', text: t.player.offline };
+  return null;
 }

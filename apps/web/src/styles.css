@@ -51,8 +51,82 @@
      only); --rtl-sign flips the horizontal lean so depth reads consistently with the text direction. */
   --px: 0; --py: 0;
   --rtl-sign: 1;
+
+  /* ---- v0.139 tokens (spec section 6) ---- */
+  /* Viewport height the record is sized from: dvh where supported (browser chrome showing or not). */
+  --vh100: 100vh;
+  --page-pad: 16px;
+  --topbar-h: 44px;
+  /* Record diameter and stage size (D5): one token, sized from the viewport height so the fold rule holds. */
+  --disc: clamp(168px, min(72vw, var(--vh100) - 470px), 340px);
+  --wheel: min(var(--disc) + 72px, 100vw - 32px, 400px);
+  /* Fixed title block (D6): two lines, one when the viewport is short. */
+  --title-h: 86px;
+  --title-lines: 2;
+  --plate-h: 80px;
+  --hero-pad: 8px;
+  --text-hero: 1.25rem;
+  --text-sub: 0.9375rem;
+  --text-section: 1.125rem;
+  --text-row: 0.9375rem;
+  --text-meta: 0.8125rem;
+  --text-micro: 0.75rem;
+  --lh-hero: 1.25;
+  --lh-sub: 1.5;
+  --hair: color-mix(in oklch, var(--foreground) 9%, transparent);
+  --radius-card: 16px;
+  --press-scale: 0.95;
+  /* Ambient: ONE input, a hue in degrees, set per track on the hero. The colours derived from it are
+     declared on `.amb` (below) as well, because a custom property that uses var() is resolved where it
+     is declared: an element that sets --amb-h must carry `.amb` to get its own tint / glow / edge. */
+  --amb-h: 330;
+  --amb-tint: oklch(0.30 0.07 var(--amb-h));
+  --amb-glow: oklch(0.62 0.14 var(--amb-h));
+  --amb-edge: oklch(0.74 0.10 var(--amb-h));
+  --wheel-a: oklch(0.20 0.03 var(--amb-h));
+  --wheel-b: oklch(0.25 0.04 var(--amb-h));
+  /* Third sector tone, only for a wheel with an odd number of sectors (foreground text about 11:1). */
+  --wheel-c: oklch(0.31 0.05 var(--amb-h));
+  --cover-l: 0.52;
+  --cover-c: 0.13;
+  /* Record motion. --disc-turn, --disc-coast and --disc-coast-angle must change together:
+     angle = 360 / turn * coast / 2 (1800 ms, 700 ms -> 70deg). */
+  --disc-turn: 1800ms;
+  --disc-coast: 700ms;
+  --disc-coast-angle: 70deg;
+  --ease-coast: cubic-bezier(0.33, 0.67, 0.67, 1);
+  --ease-friction: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-in: cubic-bezier(0.5, 0, 0.84, 0.4);
+  --wheel-dur: 2600ms;
+  --hold: 1400ms;
 }
-html[dir="rtl"] { --rtl-sign: -1; }
+html[dir="rtl"] { --rtl-sign: -1; --lh-hero: 1.5; --lh-sub: 1.7; }
+html.motion-full { --wheel-dur: 3800ms; }
+html.motion-static { --hold: 1600ms; }
+@supports (height: 100dvh) { :root { --vh100: 100dvh; } }
+@media (max-height: 699px) {
+  :root { --disc: clamp(168px, min(72vw, var(--vh100) - 440px), 340px); --title-h: 56px; --title-lines: 1; --plate-h: 56px; }
+}
+@media (min-width: 768px) { :root { --page-pad: 24px; } }
+@media (min-width: 1024px) {
+  :root {
+    --disc: clamp(200px, var(--vh100) - 576px, 360px);
+    --wheel: min(var(--disc) + 56px, 400px);
+    --title-h: 100px; --title-lines: 2; --plate-h: 80px;
+    --text-hero: 1.5rem; --hero-pad: 12px; --topbar-h: 56px;
+  }
+}
+@media (min-width: 1024px) and (max-height: 799px) {
+  :root { --disc: clamp(200px, var(--vh100) - 540px, 360px); --title-h: 64px; --title-lines: 1; --plate-h: 56px; }
+}
+.amb {
+  --amb-tint: oklch(0.30 0.07 var(--amb-h));
+  --amb-glow: oklch(0.62 0.14 var(--amb-h));
+  --amb-edge: oklch(0.74 0.10 var(--amb-h));
+  --wheel-a: oklch(0.20 0.03 var(--amb-h));
+  --wheel-b: oklch(0.25 0.04 var(--amb-h));
+  --wheel-c: oklch(0.31 0.05 var(--amb-h));
+}
 
 /* Expose the dark tokens as Tailwind color utilities (text-primary, bg-background,
    border-border, text-muted-foreground, ...) while keeping raw var(--token) usable. */
@@ -80,8 +154,10 @@ html {
 html[dir="rtl"] body { font-family: 'Vazirmatn Variable', 'Vazirmatn', Tahoma, sans-serif; }
 html[dir="ltr"] body { font-family: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans', system-ui, sans-serif; }
 
-/* One-screen app: the document never scrolls (only the station list and the queue do). */
-html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+/* v0.139: the page is ONE document scroll (spec section 3). The sticky top bar must not cover a
+   heading or a focused control that is scrolled into view. A dialog locks the scroll behind it. */
+html { scroll-padding-top: calc(var(--topbar-h) + 12px); scrollbar-gutter: stable; }
+html[data-overlay-open] { overflow: hidden; }
 body {
   margin: 0;
   -webkit-font-smoothing: antialiased;
@@ -101,21 +177,22 @@ body {
 }
 
 /* Ambient station colour: `--station` follows the playing track (set on <html> by the player). The
-   @property declaration is the registered-property gate — where it is honoured the colour animates;
-   elsewhere it simply snaps. `has-prop` (set by the motion provider) scopes the transition. */
+   @property declaration is the registered-property gate; `has-prop` (set by the motion provider)
+   scopes the transition. */
 @property --station {
   syntax: "<color>";
   inherits: true;
   initial-value: oklch(0.62 0.23 345);
 }
-html.has-prop:not(.motion-static) {
+/* D27: the colour animates on `full` only; on `lite` and `static` it snaps at the track change (no
+   animated gradient stop restyling the document on a phone). */
+html.motion-full.has-prop {
   transition: --station var(--dur-3) var(--ease-out);
 }
 
-/* ---- Living backdrop (components/backdrop.tsx): fixed layer behind the shell, washed with the
+/* ---- Living backdrop (components/backdrop.tsx): fixed layer behind the page, washed with the
    current --station colour. Two drifting radial blobs + faint grain; pointer parallax on full. The
-   glass panels in front sample it through backdrop-filter, so the room re-tints on every track
-   change (the --station colour animates for free). Decorative, pointer-events: none. ---- */
+   glass top bar (full only) samples it through backdrop-filter. Decorative, pointer-events: none. ---- */
 .backdrop {
   position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
   background: var(--background);
@@ -131,9 +208,7 @@ html.has-prop:not(.motion-static) {
   translate: calc(var(--px) * var(--rtl-sign) * 36px) calc(var(--py) * 24px);
   transition: translate 600ms var(--ease-out);
 }
-/* Asymmetric wash positions mirror with the reading direction. */
-html[dir="rtl"] .backdrop-blob-a { background-position-x: 72%; }
-html[dir="rtl"] .backdrop-blob-b { background-position-x: 24%; }
+/* One key light from the top-left: the washes are never mirrored with the reading direction. */
 .backdrop-grain {
   position: absolute; inset: 0; opacity: 0.045; mix-blend-mode: overlay; pointer-events: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -149,171 +224,62 @@ html.motion-full .backdrop-blob-b, html.motion-lite .backdrop-blob-b { animation
 /* Breathe faintly with the music (full tier, while the analyser is live). Subtle on purpose. */
 html.motion-full.is-live .backdrop-blob-b { opacity: calc(0.82 + var(--level) * 0.18); transition: opacity 0.12s linear; }
 
-/* ---- App shell: 100dvh grid of rounded panels (see pages/home.tsx) ---- */
-.shell {
-  position: relative; z-index: 1;
-  height: 100vh;
-  height: 100dvh;
-  overflow: hidden;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto auto;
-  grid-template-areas: "main" "mini" "tabs";
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-.shell > * { min-width: 0; min-height: 0; }
-.panel { background: var(--card); overflow: hidden; }
-.area-side { grid-area: side; display: none; position: relative; z-index: 4; }
-/* The nav panel must not clip the collapsed-sidebar tooltips. */
-.panel.panel-open { overflow: visible; }
-.area-main { grid-area: main; }
-.area-now { grid-area: now; display: none; }
-.area-bar { grid-area: bar; display: none; position: relative; z-index: 3; background-color: var(--card); }
-.area-mini { grid-area: mini; }
-.area-tabs { grid-area: tabs; }
-
-/* Glass material — only on the full tier (capable desktops). Panels and the player bar turn
-   translucent + blurred and sample the living backdrop behind them; `background-color` (not the
-   `background` shorthand) keeps the --station radial wash on .area-now/.area-bar intact. Lite and
-   static tiers keep the solid --card panels below, so phones/tablets/low-power never pay for blur. */
-html.motion-full .panel,
-html.motion-full .area-bar {
-  background-color: var(--glass-bg-1);
-  -webkit-backdrop-filter: blur(var(--glass-blur-1)) saturate(var(--glass-sat));
-  backdrop-filter: blur(var(--glass-blur-1)) saturate(var(--glass-sat));
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
-}
-html.motion-full .area-bar { border-inline: 0; border-bottom: 0; }
-@media (min-width: 768px) {
-  .shell {
-    gap: 8px;
-    padding: 8px 8px calc(env(safe-area-inset-bottom, 0px));
-    grid-template-columns: 72px minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) 80px;
-    grid-template-areas: "side main" "bar bar";
-  }
-  .panel { border-radius: 12px; }
-  .area-side { display: block; }
-  .area-bar { display: block; }
-  .area-mini, .area-tabs { display: none; }
-}
-@media (min-width: 1280px) {
-  .shell {
-    grid-template-columns: 280px minmax(0, 1fr) 320px;
-    grid-template-areas: "side main now" "bar bar bar";
-  }
-  .area-now { display: block; }
-}
-
-/* Soft radial wash of the current station colour (pre-blurred as a static gradient — only the colour
-   transitions, through `--station`). The Now-Playing column and the desktop player bar pick it up. */
-.area-now, .area-bar {
-  background-image: radial-gradient(120% 90% at 50% 0%, color-mix(in oklch, var(--station, var(--primary)) 20%, transparent) 0%, transparent 62%);
-}
-
-/* Card shelves: a row scrolls on the inline axis; a grid fills the panel. */
-.shelf-row {
-  display: grid; grid-auto-flow: column; grid-auto-columns: clamp(9.5rem, 16vw, 12rem);
-  gap: 4px; overflow-x: auto; overflow-y: hidden; padding-bottom: 6px; scroll-snap-type: inline proximity;
-  scroll-padding-inline: 4px;
-}
-.shelf-row > li { scroll-snap-align: start; }
-/* Carousel chrome around a row: edge fades + hover chevrons (fine pointers only; touch keeps native
-   scroll + snap and the thin scrollbar). The chevrons are decorative — Tab scrolls cards into view. */
-.shelf-wrap { position: relative; }
-.shelf-fade {
-  position: absolute; inset-block: 0; width: 2.5rem; pointer-events: none; z-index: 2;
-  opacity: 0; transition: opacity var(--dur-2) var(--ease-out);
-}
-.shelf-fade.is-shown { opacity: 1; }
-.shelf-fade-start { inset-inline-start: 0; background: linear-gradient(to right, var(--card), transparent); }
-.shelf-fade-end { inset-inline-end: 0; background: linear-gradient(to left, var(--card), transparent); }
-html[dir="rtl"] .shelf-fade-start { background: linear-gradient(to left, var(--card), transparent); }
-html[dir="rtl"] .shelf-fade-end { background: linear-gradient(to right, var(--card), transparent); }
-.shelf-nav {
-  position: absolute; top: calc(50% - 0.75rem); transform: translateY(-50%); z-index: 3;
-  display: none; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 999px;
-  border: 1px solid var(--border); background: color-mix(in oklch, var(--card) 86%, var(--foreground) 14%);
-  color: var(--foreground); box-shadow: 0 4px 14px rgb(0 0 0 / 0.45);
-  opacity: 0; transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-1) var(--ease-out);
-}
-.shelf-nav-start { inset-inline-start: 2px; }
-.shelf-nav-end { inset-inline-end: 2px; }
-@media (hover: hover) and (pointer: fine) {
-  .shelf-row { scrollbar-width: none; }
-  .shelf-row::-webkit-scrollbar { width: 0; height: 0; }
-  .shelf-nav.is-shown { display: grid; }
-  .shelf-wrap:hover .shelf-nav.is-shown { opacity: 1; }
-  .shelf-nav:hover { background: var(--card); }
-  .shelf-nav:active { transform: translateY(-50%) scale(0.92); }
-}
-.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 4px; }
-@media (min-width: 1024px) { .card-grid { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); } }
-.card { transition: background-color var(--dur-2) var(--ease-out); }
-.card:hover, .card:focus-within { background: color-mix(in oklch, var(--foreground) 7%, transparent); }
-/* Decorative play disc on a track card: appears on hover / focus with a slight overshoot, stays while that card plays. */
-.card-play {
-  position: absolute; inset-inline-end: 8px; bottom: 8px;
-  opacity: 0; transform: translateY(6px) scale(0.9);
-  transition: opacity var(--dur-1) var(--ease-out), transform var(--dur-2) cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.card:hover .card-play, .card:focus-visible .card-play, .card-play.is-active { opacity: 1; transform: translateY(0) scale(1); }
-/* The station play button is a real control: always visible (no hover-only controls). */
-.card-play-btn .card-play { position: static; opacity: 1; transform: none; }
-/* Card lift on hover (fine pointers only): the cover rises with a deeper shadow; press settles it. */
-@media (hover: hover) and (pointer: fine) {
-  .card { transition: background-color var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out); }
-  .card:hover { transform: translateY(-3px); }
-  .card:active { transform: scale(0.98); }
-  .card:hover .art { box-shadow: 0 14px 30px rgb(0 0 0 / 0.5); }
-}
-
-/* ---- Typographic covers (generated art): per-series duotone + large episode number ---- */
+/* ---- Track covers v2 (components/art.tsx, spec 10.3, D22): CSS only. Three axes keyed by series:
+   hue (--h, ten slots), tone (t0 runs to near-black, t1 to the neighbouring hue --h2 at L 0.34) and
+   one of six faint ground motifs (white at 5 to 9% alpha). Text sizes follow the box (cqmin). ---- */
 .art { container-type: size; }
+.art-track {
+  --cover: oklch(var(--cover-l) var(--cover-c) var(--h, 330));
+  background: linear-gradient(135deg, var(--cover) 0%, color-mix(in oklch, var(--cover) 45%, #0b0910) 100%);
+}
+.art-track.art-t1 { background: linear-gradient(135deg, var(--cover) 0%, oklch(0.34 var(--cover-c) var(--h2, 330)) 100%); }
+/* Neutral plum: the record's label with no track, and during an ad. */
+.art-neutral { background: linear-gradient(135deg, oklch(0.42 0.06 330) 0%, color-mix(in oklch, oklch(0.42 0.06 330) 45%, #0b0910) 100%); }
 .art-gen { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14); }
-.art-grain {
-  position: absolute; inset: 0; opacity: 0.1; mix-blend-mode: overlay; pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 120px 120px;
-}
-.art-motif {
-  position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(42% 42% at var(--mx, 50%) var(--my, 30%), transparent 40%, rgb(255 255 255 / 0.05) 41%, rgb(255 255 255 / 0.05) 44%, transparent 45%);
-}
+.art-motif { position: absolute; inset: 0; pointer-events: none; }
+/* 0 ring */
+.art-m0 .art-motif { background: radial-gradient(42% 42% at var(--mx, 50%) var(--my, 30%), transparent 40%, rgb(255 255 255 / 0.06) 41%, rgb(255 255 255 / 0.06) 44%, transparent 45%); }
+/* 1 bars */
+.art-m1 .art-motif { background: repeating-linear-gradient(135deg, transparent 0 14cqmin, rgb(255 255 255 / 0.06) 14cqmin 20cqmin); }
+/* 2 half sun */
+.art-m2 .art-motif { background: radial-gradient(60% 60% at 50% 100%, rgb(255 255 255 / 0.08) 0 99%, transparent 100%); }
+/* 3 dot grid */
+.art-m3 .art-motif { background: radial-gradient(circle, rgb(255 255 255 / 0.09) 0 1.6cqmin, transparent 1.7cqmin) 0 0 / 12cqmin 12cqmin; }
+/* 4 quarters */
+.art-m4 .art-motif { background: radial-gradient(circle at 0 0, rgb(255 255 255 / 0.07) 0 45%, transparent 45.5%), radial-gradient(circle at 100% 100%, rgb(255 255 255 / 0.05) 0 35%, transparent 35.5%); }
+/* 5 band */
+.art-m5 .art-motif { background: linear-gradient(180deg, transparent 0 58%, rgb(255 255 255 / 0.07) 58% 72%, transparent 72%); }
 .art-cover {
   position: absolute; inset: 0; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 2cqmin; padding: 8cqmin;
   text-align: center; color: rgb(255 255 255 / 0.95);
 }
+/* Series or title line: two balanced lines. No letter-spacing (it breaks joined Persian letters);
+   upper case in the Latin layout only. */
 .art-series {
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 9cqmin; font-weight: 700; line-height: 1.1; letter-spacing: 0.04em;
-  text-transform: uppercase; color: rgb(255 255 255 / 0.82);
+  max-width: 100%; overflow: hidden; overflow-wrap: anywhere; text-wrap: balance;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  font-size: 8.5cqmin; font-weight: 700; line-height: 1.2; color: rgb(255 255 255 / 0.85);
 }
+html[dir="ltr"] .art-series { text-transform: uppercase; }
 .art-hero {
-  font-size: 46cqmin; font-weight: 800; line-height: 0.9; letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
+  max-width: 100%; overflow: hidden; white-space: nowrap;
+  font-size: 46cqmin; font-weight: 800; line-height: 0.95; font-variant-numeric: tabular-nums;
 }
-.art-big .art-hero { letter-spacing: -0.05em; }
-/* Big covers (now-playing / player sheet) have room: let the series name wrap to two balanced lines
-   instead of truncating to "ROKOSHAA VIB…". */
-.art-big .art-series {
-  white-space: normal; overflow: hidden; text-overflow: clip; text-wrap: balance;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.12;
-}
+/* A word (up to 8 letters) instead of an episode number. */
+.art-hero.is-word { font-size: 16cqmin; line-height: 1.3; }
 .art-sub {
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 8cqmin; font-weight: 600; line-height: 1.1; color: rgb(255 255 255 / 0.7);
+  font-size: 7.5cqmin; font-weight: 600; line-height: 1.2; color: rgb(255 255 255 / 0.78);
 }
-/* Tiny boxes (thumbnails): just the number. */
-@container (max-width: 112px) {
-  .art-series, .art-sub { display: none; }
+/* Under 112px (thumbnails): the episode number if there is one; otherwise the motif only, enlarged. No clipped words. */
+@container (max-width: 111.9px) {
+  .art-series, .art-sub, .art-hero.is-word { display: none; }
   .art-hero { font-size: 54cqmin; }
+  .art-motif { scale: 1.5; }
 }
 
 .search-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
-.np-panel-cover { max-width: min(288px, 34dvh); }
 
 /* Internal scroll regions: contained, thin scrollbar. */
 .scroll-area { overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
@@ -325,34 +291,16 @@ html[dir="rtl"] .shelf-fade-end { background: linear-gradient(to right, var(--ca
 }
 .skip-link:focus-visible { transform: none; }
 
-.sheet-cover { width: max(140px, min(300px, 30dvh, 100%)); }
-
 /* Cover + text motion. `cover-in` fades a cover (image or generated art) in on mount / track change. */
 @keyframes cover-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes cover-xfade-in { from { opacity: 0; transform: scale(1.02); } to { opacity: 1; transform: scale(1); } }
-@keyframes cover-xfade-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes np-text-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes icon-swap { from { opacity: 0; transform: rotate(-35deg) scale(0.6); } to { opacity: 1; transform: none; } }
 @keyframes like-pop { 0% { transform: scale(1); } 45% { transform: scale(1.35); } 100% { transform: scale(1); } }
 
 html.motion-full .cover-in, html.motion-lite .cover-in { animation: cover-in var(--dur-2) var(--ease-out) both; }
-/* Now-Playing cover crossfade (the signature moment): new fades + scales in, old fades out over it. */
-html.motion-full .cover-xfade-in, html.motion-lite .cover-xfade-in { animation: cover-xfade-in 300ms var(--ease-out) both; }
-html.motion-full .cover-xfade-out, html.motion-lite .cover-xfade-out { animation: cover-xfade-out 300ms var(--ease-out) both; }
 html.motion-full .np-text-in, html.motion-lite .np-text-in { animation: np-text-in var(--dur-2) var(--ease-out) both; }
 html.motion-full .icon-swap, html.motion-lite .icon-swap { animation: icon-swap var(--dur-1) var(--ease-out) both; }
 html.motion-full .like-pop, html.motion-lite .like-pop { animation: like-pop var(--dur-2) cubic-bezier(0.34, 1.56, 0.64, 1) both; }
-
-/* Now-Playing cover: floats on a depth shadow plus a soft halo of the current --station colour that
-   recolours with the track (the colour animates). Settles smaller + dimmer while paused. The halo is
-   a box-shadow, so it spills past the cover's own `overflow: hidden`. */
-.cover-shell {
-  transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-3) var(--ease-out);
-  box-shadow: 0 24px 60px -22px rgb(0 0 0 / 0.55), 0 16px 72px -26px color-mix(in oklch, var(--station, var(--primary)) 55%, transparent);
-}
-.cover-shell.is-paused { transform: scale(0.96); box-shadow: 0 18px 44px -24px rgb(0 0 0 / 0.5), 0 12px 50px -28px color-mix(in oklch, var(--station, var(--primary)) 32%, transparent); }
-.cover-dim { opacity: 0; transition: opacity var(--dur-2) var(--ease-out); }
-.cover-shell.is-paused .cover-dim { opacity: 0.12; }
 
 /* Long track-row lists: skip offscreen rows' layout/paint (rows are >= 56px). No stagger on long lists. */
 .track-row-item { content-visibility: auto; contain-intrinsic-size: auto 56px; }
@@ -367,16 +315,18 @@ html.motion-full .like-pop, html.motion-lite .like-pop { animation: like-pop var
   padding: 0.25rem 0.5rem; border-radius: 0.375rem; border: 1px solid var(--border);
   background: var(--card); color: var(--foreground); font-size: 0.75rem; font-weight: 600; line-height: 1.2;
   opacity: 0; visibility: hidden; transition: opacity 0.15s ease;
+  /* A name can carry a 120-character track title ("Share ..."): never wider than a phone. */
+  max-width: min(18rem, 80vw); overflow: hidden; text-overflow: ellipsis;
 }
 html[dir="rtl"] .tip { translate: 50% 0; }
 .tip-down .tip { bottom: auto; top: calc(100% + 6px); }
-/* Collapsed sidebar: the label shows to the inline end of the icon. */
-.tip-side .tip { bottom: auto; top: 50%; inset-inline-start: calc(100% + 8px); translate: 0 -50%; }
-html[dir="rtl"] .tip-side .tip { translate: 0 -50%; }
+/* Edge-anchored tips (hero stage corners): they grow inward instead of past the page edge. */
+html[dir] .tip-start .tip { inset-inline-start: 0; translate: none; }
+html[dir] .tip-end .tip { inset-inline-start: auto; inset-inline-end: 0; translate: none; }
 .tip-host:focus-visible .tip, .tip-host:hover .tip { opacity: 1; visibility: visible; }
 @media (pointer: coarse) { .tip-host:hover .tip { opacity: 0; visibility: hidden; } }
 
-/* ---- Overlays (Portal at <body>): side panel, bottom sheet, dialog ---- */
+/* ---- Overlays (Portal at <body>): the centred dialog (shortcuts, playback settings) ---- */
 .overlay { position: fixed; inset: 0; z-index: 80; }
 .overlay-backdrop {
   position: absolute; inset: 0; background: rgb(0 0 0 / 0.6);
@@ -388,26 +338,14 @@ html[dir="rtl"] .tip-side .tip { translate: 0 -50%; }
   background: var(--background); color: var(--foreground);
   transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
 }
-.overlay-side .overlay-panel {
-  inset-block: 0; inset-inline-end: 0; width: min(100%, 380px);
-  border-inline-start: 1px solid var(--border); background: var(--card);
-  transform: translateX(var(--sheet-off, 100%));
-}
-html[dir="rtl"] .overlay-side .overlay-panel { --sheet-off: -100%; }
-.overlay-bottom .overlay-panel {
-  inset: 0; height: 100vh; height: 100dvh;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  transform: translateY(100%);
-}
 .overlay-dialog { display: grid; place-items: center; padding: 1rem; }
 .overlay-dialog .overlay-panel {
   position: relative; width: min(100%, 460px); border: 1px solid var(--border); border-radius: 1.25rem;
   background: var(--card); opacity: 0; transform: scale(0.97);
 }
 .overlay.is-shown .overlay-panel { transform: none; opacity: 1; }
-/* Full tier: overlay panels become a frosted sheet floating over the blurred app (they portal to
-   <body>, above #root, so backdrop-filter samples the whole shell + living backdrop behind them). */
-html.motion-full .overlay-side .overlay-panel,
+/* Full tier: the dialog is a frosted card (it portals to <body>, above #root, so backdrop-filter
+   samples the page behind it). With the top bar, the only glass surfaces (D32). */
 html.motion-full .overlay-dialog .overlay-panel {
   background-color: var(--glass-bg-2);
   -webkit-backdrop-filter: blur(var(--glass-blur-2)) saturate(var(--glass-sat));
@@ -440,7 +378,13 @@ html.motion-full .overlay-dialog .overlay-panel {
 /* Scrubber for long mixes: rail grows on hover, fill/buffered are scaleX (compositor-only), time tooltip. */
 .seek-rail { height: var(--rail-h, 6px); transition: height var(--dur-1) var(--ease-out); }
 .seek:hover .seek-rail, .seek:focus-within .seek-rail, .seek.is-dragging .seek-rail { --rail-h: 8px; }
-.seek-fill, .seek-buffered { will-change: transform; }
+/* Fill / buffered grow from inline-start (D18): left in en, right in fa (`.seek-rtl`). The fill glides
+   between timeupdate ticks with a CSS transition (D26: no rAF loop). */
+.seek-fill, .seek-buffered { transform-origin: 0 50%; }
+.seek-rtl .seek-fill, .seek-rtl .seek-buffered { transform-origin: 100% 50%; }
+.seek-rtl .seek-fill { background-image: linear-gradient(270deg, var(--station, var(--primary)), var(--secondary)); }
+.seek-glide { transition: transform 250ms linear; }
+.seek-rtl .seek-tip { translate: 50% 0; }
 .seek-tip {
   position: absolute; bottom: calc(100% + 8px); translate: -50% 0; z-index: 20; pointer-events: none;
   padding: 0.15rem 0.4rem; border-radius: 0.375rem; border: 1px solid var(--border);
@@ -484,15 +428,13 @@ html.is-live .eq-active .eq-b5 { transform: scaleY(calc(0.15 + var(--lv5) * 0.85
 html.is-live .eq-active .eq-b6 { transform: scaleY(calc(0.15 + var(--lv6) * 0.85)); }
 html.is-live .eq-active .eq-b7 { transform: scaleY(calc(0.15 + var(--lv7) * 0.85)); }
 
-/* ---- Static tier (reduced motion, Save-Data, low memory): resting, no transitions or loops ---- */
+/* ---- Static tier (prefers-reduced-motion only, owner decision v0.139): resting, no transitions or loops ---- */
 html.motion-static .overlay-backdrop, html.motion-static .overlay-panel,
 html.motion-static .tip, html.motion-static .eq-bar,
-html.motion-static .card, html.motion-static .card-play,
-html.motion-static .shelf-nav, html.motion-static .shelf-fade,
-html.motion-static .seek-rail, html.motion-static .cover-shell, html.motion-static .cover-dim,
+html.motion-static .seek-glide, html.motion-static .seek-rail,
 html.motion-static .seek-input::-webkit-slider-thumb, html.motion-static .seek-input::-moz-range-thumb { transition: none; }
 html.motion-static .eq-active .eq-bar, html.motion-static .skeleton,
-html.motion-static .cover-in, html.motion-static .cover-xfade-in, html.motion-static .cover-xfade-out,
+html.motion-static .cover-in,
 html.motion-static .np-text-in, html.motion-static .icon-swap, html.motion-static .like-pop,
 html.motion-static .toast { animation: none; }
 html.motion-static .eq-active .eq-bar { transform: scaleY(0.6); }
@@ -502,12 +444,12 @@ html.motion-static .backdrop-blob { animation: none; transition: none; translate
 /* Motion safety: freeze decorative animation for users who ask for less motion. This block is an
    allow-list — every new animated class above must be named here too, or it escapes it. */
 @media (prefers-reduced-motion: reduce) {
-  .eq-active .eq-bar, .skeleton, .cover-in, .cover-xfade-in, .cover-xfade-out, .np-text-in, .icon-swap, .like-pop,
+  .eq-active .eq-bar, .skeleton, .cover-in, .np-text-in, .icon-swap, .like-pop,
   .backdrop-blob, .toast {
     animation: none !important;
   }
-  html, .overlay-backdrop, .overlay-panel, .eq-bar, .tip, .card, .card-play,
-  .shelf-nav, .shelf-fade, .seek-rail, .cover-shell, .cover-dim, .backdrop-blob,
+  html, .overlay-backdrop, .overlay-panel, .eq-bar, .tip,
+  .seek-glide, .seek-rail, .backdrop-blob,
   .seek-input::-webkit-slider-thumb, .seek-input::-moz-range-thumb { transition: none !important; }
   .backdrop-blob { translate: none !important; }
   .eq-active .eq-bar { transform: scaleY(0.6); }
@@ -517,6 +459,7 @@ html.motion-static .backdrop-blob { animation: none; transition: none; translate
 .toast-region {
   position: fixed;
   inset-inline: 0;
+  /* Clears the dock (80px from 768px, 64px under it). */
   bottom: calc(96px + env(safe-area-inset-bottom, 0px));
   z-index: 60;
   display: flex;
@@ -525,8 +468,7 @@ html.motion-static .backdrop-blob { animation: none; transition: none; translate
   pointer-events: none;
 }
 @media (max-width: 767px) {
-  /* Phone: clear the mini player (64px) + tab bar (56px). */
-  .toast-region { bottom: calc(136px + env(safe-area-inset-bottom, 0px)); }
+  .toast-region { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 }
 .toast {
   pointer-events: auto;
@@ -534,8 +476,8 @@ html.motion-static .backdrop-blob { animation: none; transition: none; translate
   align-items: center;
   gap: 8px;
   max-width: 28rem;
-  padding-block: 8px;
-  padding-inline: 16px 8px;
+  padding-block: 2px;
+  padding-inline: 16px 4px;
   border-radius: 9999px;
   background-color: var(--card);
   border: 1px solid var(--border);
@@ -543,12 +485,606 @@ html.motion-static .backdrop-blob { animation: none; transition: none; translate
   color: var(--foreground);
   animation: toast-in var(--dur-2) var(--ease-out) both;
 }
-html.motion-full .toast {
-  background-color: var(--glass-bg-2);
-  backdrop-filter: blur(var(--glass-blur-2)) saturate(var(--glass-sat));
-  -webkit-backdrop-filter: blur(var(--glass-blur-2)) saturate(var(--glass-sat));
-}
+/* Solid on every tier (v0.139, D32): the toast animates in, and an animating surface may not be blurred. */
 @keyframes toast-in {
   from { opacity: 0; transform: translateY(10px) scale(0.98); }
   to { opacity: 1; transform: none; }
+}
+
+/* ==== v0.139 transport (spec 5.2, 7) ==== */
+/* Press feedback: scale within one frame, never waits for the network. */
+.press { transition: scale var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }
+.press:active:not(:disabled):not(.is-blocked) { scale: var(--press-scale, 0.95); }
+/* Ad-disabled: in place, focusable, dimmed, no hover wash. */
+.is-blocked { opacity: var(--opacity-disabled); cursor: default; }
+.is-blocked:hover { background-color: transparent; }
+/* Buffering arc around PLAY (D17): mounted only while loading, visible after 150 ms, never replaces the glyph. */
+.play-arc {
+  position: absolute; inset: -5px; border-radius: 999px; pointer-events: none; opacity: 0;
+  border: 2px solid transparent; border-top-color: var(--accent); border-inline-end-color: color-mix(in oklch, var(--accent) 45%, transparent);
+  animation: play-arc-in 1ms linear 150ms forwards, play-arc-spin 900ms linear infinite;
+}
+@keyframes play-arc-in { to { opacity: 1; } }
+@keyframes play-arc-spin { to { rotate: 360deg; } }
+/* Low power, every tier (section 7): the arc, the equaliser and the backdrop drift hold still while
+   the tab is hidden, the hero is off screen or the wheel is open. Visual only: audio never reads these. */
+html.is-hidden .play-arc, html.hero-off .play-arc, html.wheel-open .play-arc,
+html.is-hidden .eq-active .eq-bar,
+html.is-hidden .backdrop-blob, html.hero-off .backdrop-blob, html.wheel-open .backdrop-blob { animation-play-state: paused; }
+/* Static: a dashed ring, no rotation. */
+html.motion-static .play-arc { animation: none; opacity: 1; border: 2px dashed var(--accent); }
+html.motion-static .press { transition: none; }
+html.motion-static .press:active { scale: none; }
+@media (prefers-reduced-motion: reduce) {
+  .play-arc { animation: none !important; opacity: 1; border: 2px dashed var(--accent); }
+  .press { transition: none !important; }
+  .press:active { scale: none !important; }
+}
+
+/* ==== v0.139 shell: page column, sticky top bar, dock (spec 3, 5.8) ==== */
+.app { position: relative; z-index: 1; min-height: 100vh; min-height: 100dvh; overflow-x: clip; }
+/* One centred column: 1120px of content plus the side padding (16px, 24px from 768px). */
+.page-col { width: 100%; max-width: calc(1120px + 2 * var(--page-pad)); margin-inline: auto; padding-inline: var(--page-pad); }
+/* Bottom padding: room for the dock (64 / 80px) so it never covers content. */
+.page-main { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 768px) { .page-main { padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); } }
+.page-sections { padding-top: 24px; }
+.page-view { padding-top: 12px; }
+
+.topbar {
+  position: sticky; top: 0; z-index: 40;
+  padding-top: env(safe-area-inset-top, 0px);
+  background-color: var(--background);
+  border-bottom: 1px solid var(--hair);
+}
+/* The 1px hairline is part of the 44 / 56px, so the hero starts exactly at y = 44 / 56. */
+.topbar-row { display: flex; align-items: center; gap: 8px; height: calc(var(--topbar-h) - 1px); }
+/* Glass on the full tier only (D32): the bar does not animate, so it may be blurred. */
+html.motion-full .topbar {
+  background-color: var(--glass-bg-1);
+  -webkit-backdrop-filter: blur(var(--glass-blur-1)) saturate(var(--glass-sat));
+  backdrop-filter: blur(var(--glass-blur-1)) saturate(var(--glass-sat));
+}
+
+/* Dock: fixed, SOLID on every tier (D32). Enter 280 ms ease-out, leave 200 ms ease-in: translate +
+   opacity only. Hidden = off screen, not focusable (`inert` in the markup, `visibility` here). */
+.dock {
+  position: fixed; inset-inline: 0; bottom: 0; z-index: 50;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background-color: var(--card);
+  border-top: 1px solid var(--hair);
+  translate: 0 100%; opacity: 0; visibility: hidden;
+  transition: translate 200ms var(--ease-in), opacity 200ms var(--ease-in), visibility 0s linear 200ms;
+}
+.dock.is-shown {
+  translate: 0 0; opacity: 1; visibility: visible;
+  transition: translate var(--dur-2) var(--ease-out), opacity var(--dur-2) var(--ease-out), visibility 0s;
+}
+.dock-inner { width: 100%; max-width: calc(1120px + 2 * var(--page-pad)); margin-inline: auto; height: 64px; }
+@media (min-width: 768px) { .dock-inner { height: 80px; padding-inline: calc(var(--page-pad) - 8px); } }
+
+/* ==== v0.139 hero (spec 3 row heights, 5.1) ==== */
+.hero {
+  position: relative; isolation: isolate;
+  display: flex; flex-direction: column; align-items: center;
+  width: 100%; max-width: 640px; margin-inline: auto;
+  padding-top: var(--hero-pad);
+  outline: none;
+}
+/* Ambient wash behind the record (D27): a static radial of --amb-tint that fades out before any
+   edge. Two stacked layers keyed by track; only the incoming layer's opacity animates. It reaches
+   up under the top bar (solid there, sampled by the glass on `full`). */
+.hero-tint {
+  position: absolute; z-index: -1; pointer-events: none;
+  top: calc(-1 * var(--topbar-h)); inset-inline: calc(-1 * var(--page-pad));
+  height: calc(var(--disc) + var(--topbar-h) + 220px);
+  background: radial-gradient(closest-side, var(--amb-tint) 0%, color-mix(in oklch, var(--amb-tint) 55%, transparent) 45%, transparent 100%);
+}
+@keyframes amb-in { from { opacity: 0; } to { opacity: 1; } }
+.hero-tint-in { animation: amb-in var(--dur-3) var(--ease-out) both; }
+
+.hero-stage { position: relative; display: grid; place-items: center; width: 100%; height: var(--disc); }
+.hero-corner { position: absolute; top: 0; z-index: 2; }
+.hero-corner-start { inset-inline-start: 0; }
+.hero-corner-end { inset-inline-end: 0; }
+
+.hero-title-block {
+  display: flex; flex-direction: column; justify-content: center;
+  width: 100%; min-width: 0; height: var(--title-h); margin-top: var(--hero-pad);
+  text-align: center;
+}
+.hero-title {
+  margin: 0; outline: none;
+  font-size: var(--text-hero); font-weight: 800; line-height: var(--lh-hero);
+  text-wrap: balance; overflow-wrap: anywhere; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--title-lines); line-clamp: var(--title-lines);
+}
+.hero-sub {
+  display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; margin: 0;
+  font-size: var(--text-sub); font-weight: 500; line-height: var(--lh-sub);
+  color: var(--muted-foreground); white-space: nowrap;
+}
+.hero-eq { height: 0.875rem; flex-shrink: 0; color: var(--accent); }
+/* Library error / empty: the notice takes the title slot at its own height (no fold to protect). */
+.hero-notice { width: 100%; margin-top: var(--hero-pad); padding-block: 8px; }
+
+/* Status line: 4px gap + 20px, reserved, never collapses. */
+/* It may run into the page padding (4px kept): the Persian start hint needs 340px at 13px on a 360px phone. */
+.hero-status { flex: none; width: min(100vw - 8px, 100% + 2 * var(--page-pad) - 8px); height: 20px; margin-top: 4px; text-align: center; }
+.hero-status-line {
+  margin: 0; height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--text-meta); font-weight: 500; line-height: 20px; color: var(--muted-foreground);
+}
+.hero-status-line.is-issue { color: var(--accent); font-weight: 600; overflow: visible; }
+.hero-status-issue { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
+/* A text button inside the 20px line; ::after extends its target to 44px without moving anything. */
+.hero-status-btn {
+  position: relative; z-index: 3; flex-shrink: 0; padding-inline: 4px;
+  font: inherit; font-weight: 800; color: var(--foreground); text-decoration: underline; text-underline-offset: 3px;
+}
+.hero-status-btn::after { content: ""; position: absolute; inset: -12px -8px; min-width: 44px; }
+
+.hero-seek { height: 44px; }
+
+/* Transport: 8px gap + 72px. Side buttons 48px (56px from 1024px), PLAY 72px, 12px gaps: 312px
+   (344px). At 320px the row is 288px wide and the gaps shrink to 6px; the targets never do.
+   DOM order = visual order, so the row mirrors in fa by itself. */
+.hero-transport {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; max-width: 312px; height: 72px; margin-top: 8px;
+}
+@media (min-width: 1024px) { .hero-transport { max-width: 344px; } }
+
+/* Actions: 8px gap + 48px. Centre: dislike, the Random slot, like. From 1024px: shuffle + repeat at
+   the start, volume at the end. */
+.hero-actions {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center;
+  width: 100%; height: 48px; margin-top: 8px;
+}
+.hero-actions-main { grid-column: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: min(312px, 100vw - 2 * var(--page-pad)); }
+.hero-actions-side { display: none; align-items: center; gap: 4px; }
+.hero-actions-start { grid-column: 1; justify-self: start; }
+.hero-actions-end { grid-column: 3; justify-self: end; }
+@media (min-width: 1024px) {
+  .hero-actions-side { display: flex; }
+  .hero-actions-main { width: auto; gap: 16px; }
+}
+/* The Random / Spin pill (`.random-btn`, wheel section below) is exactly 148 x 48px in every state, so the row never moves. */
+
+/* ==== v0.139 disc (spec section 7 "Disc construction", 5.3) ==== */
+.disc-stage {
+  position: relative; width: var(--disc); height: var(--disc); flex: none; border-radius: 50%;
+  touch-action: auto; -webkit-tap-highlight-color: transparent; user-select: none;
+  transition: scale var(--dur-1) var(--ease-out);
+}
+.disc-stage.is-live { cursor: pointer; }
+.disc-stage.is-live:active { scale: 0.98; }
+.disc-stage > span, .disc-coast > span, .disc-spin > span { position: absolute; display: block; pointer-events: none; }
+/* Contact shadow: a radial-gradient ellipse under the record (no box-shadow blur). */
+.disc-shadow { inset: auto 4% -5% 4%; height: 16%; background: radial-gradient(closest-side, rgb(0 0 0 / 0.6), transparent); }
+/* Glow (full only, rendered by the component on that tier): never under text. */
+.disc-glow {
+  inset: -14%; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in oklch, var(--amb-glow) 60%, transparent) 55%, transparent 100%);
+  opacity: calc(0.35 + var(--level) * 0.4); transition: opacity 120ms linear;
+}
+/* Vinyl: near-black, grooves at a 3px pitch (white 0 to 5%), 1px rim light. */
+.disc-body {
+  inset: 0; border-radius: 50%;
+  background: repeating-radial-gradient(circle at 50% 50%, rgb(255 255 255 / 0) 0, rgb(255 255 255 / 0.05) 1.5px, rgb(255 255 255 / 0) 3px), #0c0a10;
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--amb-edge) 55%, transparent);
+}
+/* Spin-up / spin-down: the parent coasts 70deg while the inner animation stops or starts at once,
+   so the record decelerates from 200 deg/s to rest and accelerates from rest. */
+.disc-coast { inset: 0; rotate: var(--disc-coast-angle); transition: rotate var(--disc-coast) var(--ease-coast); }
+.disc-stage.is-spinning .disc-coast { rotate: 0deg; }
+.disc-stage.is-coasting .disc-coast { will-change: transform; }
+/* One revolution per 1800 ms. Starts at minus the coast angle so the label is upright before the first play. */
+@keyframes disc-spin { from { rotate: calc(-1 * var(--disc-coast-angle)); } to { rotate: calc(360deg - var(--disc-coast-angle)); } }
+.disc-spin { inset: 0; animation: disc-spin var(--disc-turn) linear infinite; animation-play-state: paused; }
+.disc-stage.is-spinning .disc-spin { animation-play-state: running; will-change: transform; }
+/* Low power, every tier: the record holds still while the tab is hidden or the stage is off screen. */
+html.is-hidden .disc-stage.is-spinning .disc-spin,
+html.hero-off .disc-stage.is-spinning .disc-spin { animation-play-state: paused; will-change: auto; }
+/* Two track-gap rings, 1.2% off-centre: the wobble is what reads as rotation. */
+.disc-gaps {
+  inset: 0; border-radius: 50%; translate: 1.2% 0;
+  background: radial-gradient(circle closest-side, transparent 0 63%, rgb(255 255 255 / 0.09) 63.4% 64.4%, transparent 64.8% 81%, rgb(255 255 255 / 0.07) 81.4% 82.2%, transparent 82.6%);
+}
+/* Label: 46% of the record. */
+.disc-label { inset: 27%; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5); }
+/* Label layers: on a track change the old label fades out (200 ms) under the new one fading in (280 ms). */
+.disc-label > span { position: absolute; inset: 0; display: block; }
+html.motion-full .disc-label-layer.is-in, html.motion-lite .disc-label-layer.is-in { animation: amb-in var(--dur-2) var(--ease-out) both; }
+html.motion-full .disc-label-layer.is-out, html.motion-lite .disc-label-layer.is-out { animation: wheel-fade-out 200ms var(--ease-in) both; }
+.disc-dim { background: #000; opacity: 0; transition: opacity var(--dur-2) var(--ease-out); }
+.disc-stage.is-paused .disc-dim, .disc-stage.is-issue .disc-dim { opacity: 0.12; }
+/* Spindle: 7% ring and hole. */
+.disc-spindle { inset: 46.5%; border-radius: 50%; background: var(--background); box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.4); }
+/* Sheen: two opposed wedges (white 0 to 10%) at the key-light angle, top-left; never mirrored, never rotates. */
+.disc-sheen {
+  inset: 0; border-radius: 50%;
+  background: conic-gradient(from 290deg, transparent 0deg, rgb(255 255 255 / 0.10) 22deg, transparent 46deg, transparent 180deg, rgb(255 255 255 / 0.10) 202deg, transparent 226deg, transparent 360deg);
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 47%, #000 48%);
+  mask-image: radial-gradient(circle closest-side, transparent 0 47%, #000 48%);
+}
+/* State ring, 2px, just outside the record: a hairline ring always, and a second stacked ring whose
+   OPACITY carries the state (amber 0.9 playing, amber 0.5 buffering, destructive 0.7 unavailable). */
+.disc-ring { inset: -6px; border-radius: 50%; border: 2px solid var(--hair); }
+.disc-ring-on { border-color: var(--accent); opacity: 0; transition: opacity var(--dur-2) var(--ease-out); }
+.disc-stage.is-playing .disc-ring-on { opacity: 0.9; }
+.disc-stage.is-buffering .disc-ring-on { opacity: 0.5; }
+.disc-stage.is-issue .disc-ring-on { border-color: var(--destructive); opacity: 0.7; }
+/* Individual transform properties unsupported: the same values as `transform: rotate()`. */
+@supports not (rotate: 1deg) {
+  @keyframes disc-spin-legacy { from { transform: rotate(-70deg); } to { transform: rotate(290deg); } }
+  .disc-coast { transform: rotate(70deg); transition: transform var(--disc-coast) var(--ease-coast); }
+  .disc-stage.is-spinning .disc-coast { transform: rotate(0deg); }
+  .disc-spin { animation-name: disc-spin-legacy; }
+}
+
+/* Record label art (art.tsx `variant="label"`, spec 10.3): nothing in the middle 16%; hero word or
+   number in the upper half, cleaned title (2 lines) in the lower half. Decorative. */
+.art-label { container-type: size; color: rgb(255 255 255 / 0.95); text-align: center; }
+.art-label-hero, .art-label-title, .art-label-word { position: absolute; inset-inline: 14cqmin; display: block; overflow: hidden; }
+.art-label-hero {
+  bottom: 62cqmin; max-height: 26cqmin;
+  font-size: 22cqmin; font-weight: 800; line-height: 1.15; white-space: nowrap; text-overflow: clip;
+  font-variant-numeric: tabular-nums;
+}
+.art-label-hero.is-word { font-size: 13cqmin; bottom: 63cqmin; }
+.art-label-title {
+  top: 61cqmin; inset-inline: 20cqmin;
+  font-size: 6.5cqmin; font-weight: 700; line-height: 1.3; color: rgb(255 255 255 / 0.85); text-wrap: balance;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
+.art-label-word { bottom: 62cqmin; font-size: 11cqmin; font-weight: 800; line-height: 1.3; white-space: nowrap; }
+
+/* ---- v0.139 shell + hero: static tier and reduced motion (both lists, as above) ---- */
+html.motion-static .disc-spin, html.motion-static .hero-tint-in { animation: none; }
+html.motion-static .disc-coast { rotate: 0deg; transition: none; }
+html.motion-static .disc-stage, html.motion-static .disc-ring-on, html.motion-static .disc-dim, html.motion-static .disc-glow { transition: none; }
+html.motion-static .disc-stage.is-live:active { scale: none; }
+/* Dock on static: no movement; it appears and disappears in place. */
+html.motion-static .dock, html.motion-static .dock.is-shown { translate: none; transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .disc-spin, .hero-tint-in, .disc-label-layer { animation: none !important; }
+  .disc-coast { rotate: 0deg !important; transition: none !important; }
+  .disc-stage, .disc-ring-on, .disc-dim, .disc-glow { transition: none !important; }
+  .disc-stage.is-live:active { scale: none !important; }
+  .dock, .dock.is-shown { translate: none !important; transition: none !important; }
+}
+
+/* ==== v0.139 Up next (spec 5.5, D7 / D8 / D9) ==== */
+/* Header: 8px gap + 44px. h2, chip, "New suggestions" (icon under 768px, icon + text from 768px). */
+.upnext { width: 100%; }
+.upnext-head { display: flex; align-items: center; gap: 8px; height: 44px; margin-top: 8px; }
+.upnext-title { margin: 0; font-size: var(--text-section); font-weight: 800; line-height: 1.4; white-space: nowrap; }
+.upnext-chip {
+  flex: none; padding: 1px 10px; border-radius: 999px; border: 1px solid var(--hair);
+  font-size: var(--text-meta); font-weight: 600; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.upnext-chip.sr-only { padding: 0; border: 0; }
+.upnext-refresh {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none;
+  min-width: 44px; height: 44px; margin-inline-start: auto; border-radius: 999px;
+  color: var(--foreground); font-size: var(--text-meta); font-weight: 700;
+}
+.upnext-refresh:not(.is-blocked):hover { background-color: var(--surface-hover); }
+.upnext-refresh-text { display: none; }
+@media (min-width: 768px) {
+  .upnext-refresh { padding-inline: 14px; }
+  .upnext-refresh-text { display: inline; }
+  .upnext-refresh .tip { display: none; }
+}
+
+/* Rows: 64px, 8px apart. One column under 1024px; two columns in row-major order from 1024px, with
+   the "Then:" disclosure in the cell after the last row (the sixth, with five rows). The status line
+   comes before the disclosure on phones and after the grid on desktop (`order`; it is not focusable,
+   so the tab order is the DOM order either way). */
+.upnext-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.upnext-row {
+  position: relative; display: block; width: 100%; height: 64px; padding: 0; overflow: hidden;
+  border-radius: var(--radius-card); border: 1px solid var(--hair); background-color: var(--card);
+  color: var(--foreground); text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: scale var(--dur-1) var(--ease-out);
+}
+@media (hover: hover) { .upnext-row:not(.is-off):hover { background-image: linear-gradient(var(--surface-hover), var(--surface-hover)); } }
+.upnext-row:not(.is-off):active { scale: 0.98; }
+/* Picked: --surface-active over the card, and a 3px amber bar on the inline-start edge. */
+.upnext-row.is-picked { background-image: linear-gradient(var(--surface-active), var(--surface-active)); }
+.upnext-row.is-picked::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px; background: var(--accent); }
+/* Refused (four picked) and ad-disabled: in place, the title keeps full contrast, only the indicator dims. */
+.upnext-row.is-off { cursor: default; }
+.upnext-row.is-off .upnext-ind { opacity: var(--opacity-disabled); }
+.upnext-row-body { display: flex; align-items: center; gap: 12px; height: 100%; padding-inline: 8px 12px; }
+/* Suggestion refresh (section 7): the changing rows fade out 140 ms, the new content fades in 280 ms. Opacity only. */
+.upnext-row.is-leaving .upnext-row-body { opacity: 0; transition: opacity var(--dur-1) var(--ease-in); }
+@keyframes upnext-in { from { opacity: 0; } to { opacity: 1; } }
+html.motion-full .upnext-row-body, html.motion-lite .upnext-row-body { animation: upnext-in var(--dur-2) var(--ease-out) both; }
+/* A one-line title with `dir="auto"`: the text keeps the page's alignment while the ellipsis falls at the end of the title's own script. */
+html[dir="rtl"] .title-line { text-align: right; }
+html[dir="ltr"] .title-line { text-align: left; }
+.upnext-text { display: flex; flex-direction: column; justify-content: center; min-width: 0; flex: 1; }
+.upnext-row-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-row); font-weight: 600; line-height: 24px; }
+.upnext-meta { display: flex; align-items: center; gap: 8px; height: 20px; font-size: var(--text-meta); font-weight: 500; line-height: 20px; color: var(--muted-foreground); }
+.upnext-meta-text { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upnext-wild { color: var(--foreground); }
+/* Vote slot (D1): reserved and EMPTY. 44 x 20px at the inline end of the meta line. */
+.upnext-votes { display: block; flex: none; width: 44px; height: 20px; }
+/* Pick indicator, 32px, not a separate target: a ring with a plus, or an amber disc with the number. */
+.upnext-ind {
+  display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%;
+  border: 1.5px solid color-mix(in oklch, var(--foreground) 32%, transparent); color: var(--muted-foreground);
+}
+.upnext-ind.is-on {
+  border-color: transparent; background: var(--accent); color: var(--background);
+  font-size: 0.875rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.upnext-then {
+  order: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; height: 44px;
+  padding-inline: 12px; border-radius: var(--radius-card); border: 1px solid var(--hair);
+  color: var(--foreground); font-size: var(--text-meta); font-weight: 600; text-align: start;
+}
+.upnext-then:hover { background-color: var(--surface-hover); }
+/* Reserved 20px line: refusal, widened caption, empty note, first-visit hint. Never collapses. */
+.upnext-status { order: 1; display: flex; align-items: center; gap: 8px; min-width: 0; height: 20px; }
+.upnext-status-line {
+  margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--text-meta); font-weight: 500; line-height: 20px; color: var(--muted-foreground);
+}
+/* The queue, only while the disclosure is open: the one nested scroll area of the page (max 320px). */
+.upnext-queue { order: 3; height: auto; max-height: 320px; overflow: hidden; border-radius: var(--radius-card); border: 1px solid var(--hair); background-color: var(--card); }
+@media (min-width: 1024px) {
+  .upnext-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+  .upnext-then { order: 0; height: 64px; padding-inline: 16px; font-size: var(--text-row); }
+  .upnext-queue { order: 1; grid-column: 1 / -1; }
+  .upnext-status { order: 2; grid-column: 1 / -1; }
+}
+/* Everything below Up next (spec 3): off-screen sections skip layout and paint. Up next itself never
+   does (it is in the first screen). The inline padding keeps focus rings inside the paint containment. */
+.page-sections { content-visibility: auto; contain-intrinsic-size: auto 1200px; margin-inline: -8px; padding-inline: 8px; }
+
+/* ---- v0.139 Up next: static tier and reduced motion (both lists) ---- */
+html.motion-static .upnext-row, html.motion-static .upnext-row.is-leaving .upnext-row-body { transition: none; }
+html.motion-static .upnext-row:active { scale: none; }
+@media (prefers-reduced-motion: reduce) {
+  .upnext-row-body { animation: none !important; }
+  .upnext-row, .upnext-row.is-leaving .upnext-row-body { transition: none !important; }
+  .upnext-row:active { scale: none !important; }
+}
+
+/* ==== v0.139 wheel (spec 5.6, D10 to D16, section 7 "Wheel construction") ==== */
+/* A hero slot under the open wheel keeps its box and is hidden (with `inert` in the markup). */
+.is-under-wheel { visibility: hidden; }
+.hero-seek-slot { display: flex; width: 100%; }
+
+/* Random / Spin: ONE element, 148 x 48px in every state. Quiet pill; as Spin a filled --foreground
+   pill with --background text. The brand gradient stays on PLAY only (D23). */
+.random-btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none;
+  width: 148px; height: 48px; padding-inline: 12px; border-radius: 999px;
+  border: 1px solid color-mix(in oklch, var(--foreground) 18%, transparent);
+  background-color: var(--surface-hover); color: var(--foreground);
+  font-size: var(--text-row); font-weight: 700; white-space: nowrap;
+  transition: scale var(--dur-1) var(--ease-out);
+}
+.random-btn:not(.is-off):not(:disabled):hover { background-color: var(--surface-active); }
+.random-btn:not(.is-off):not(:disabled):active { scale: var(--press-scale); }
+.random-btn.is-spin { border-color: transparent; background-color: var(--foreground); color: var(--background); }
+.random-btn.is-spin:not(.is-off):hover { background-color: color-mix(in oklch, var(--foreground) 88%, var(--background)); }
+.random-btn.is-off, .random-btn:disabled { opacity: var(--opacity-disabled); cursor: default; }
+/* Measures --wheel when the wheel opens (D11). Fixed and zero-height: it can never cause overflow. */
+.wheel-probe { position: fixed; top: 0; left: 0; width: var(--wheel); height: 0; visibility: hidden; pointer-events: none; }
+
+/* The layer covers the disc, title, status and seek slots exactly: stage + gap + title + (4 + 20) + 44. */
+.wheel-layer {
+  position: absolute; z-index: 1; top: 0; inset-inline: 0;
+  height: calc(var(--disc) + var(--hero-pad) + var(--title-h) + 68px);
+  display: flex; flex-direction: column; align-items: center;
+  touch-action: auto;
+}
+.wheel-layer.is-closing { pointer-events: none; }
+/* Opens and closes around the disc's centre. Physical coordinates throughout: never mirrored (D12). */
+.wheel-stage {
+  position: relative; flex: none; width: var(--wheel); height: var(--wheel);
+  transform-origin: 50% calc(var(--disc) / 2);
+  user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.wheel-stage > * { position: absolute; }
+.wheel-shadow { inset: auto 6% -4% 6%; height: 14%; background: radial-gradient(closest-side, rgb(0 0 0 / 0.6), transparent); pointer-events: none; }
+/* The ONE rotating layer: rasterised once, then only rotated (the angle is an inline transform). */
+.wheel { inset: 0; border-radius: 50%; }
+.wheel.is-spinning { transition: transform var(--wheel-dur) var(--ease-friction); will-change: transform; }
+/* `static` (D28): no rotation. The wheel fades out 140 ms, takes the final angle while invisible
+   (a 0 s transition delayed 140 ms), and fades in 140 ms. Deliberately NOT in the reduced-motion lists. */
+@keyframes wheel-swap { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+.wheel.is-swapping { transition: transform 0s linear 140ms; animation: wheel-swap 280ms linear both; }
+.wheel-face { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
+.wheel-face > span { position: absolute; display: block; }
+.wheel-sectors, .wheel-rim { inset: 0; border-radius: 50%; }
+/* Rim chips: the outer 7%, each shown track's cover hue. */
+.wheel-rim {
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 92.8%, #000 93.2%);
+  mask-image: radial-gradient(circle closest-side, transparent 0 92.8%, #000 93.2%);
+}
+/* Label: on its spoke from 30% to 92% of the radius, one line, one orientation (hub outwards),
+   never flipped. 15px at 8 sectors or fewer, 13px at 12. `dir="auto"` + right alignment: a Persian
+   title starts at the rim, a Latin one ends there; either is cut with an ellipsis at its own end. */
+.wheel-label {
+  left: 50%; top: 50%; width: 31%; height: 1.6em; margin-top: -0.8em;
+  transform-origin: 0 50%; transform: rotate(var(--spoke)) translateX(48.4%);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
+  font-size: 0.9375rem; font-weight: 600; line-height: 1.6; color: var(--foreground);
+}
+.wheel.is-dense .wheel-label { font-size: var(--text-meta); }
+/* Hub: 18% of the diameter; a pointer-only second Spin target. */
+.wheel-hub { position: absolute; left: 41%; top: 41%; width: 18%; height: 18%; border-radius: 50%; background: var(--card); border: 1px solid var(--hair); cursor: pointer; }
+/* Winner: a static amber outline of the sector at the pointer, shown at landing (opacity only). */
+.wheel-win { inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; opacity: 0; transition: opacity var(--dur-1) var(--ease-out); }
+.wheel-win.is-on { opacity: 1; }
+.wheel-win path { fill: color-mix(in oklch, var(--accent) 10%, transparent); stroke: var(--accent); stroke-width: 3px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+/* Pointer: a 14px --foreground notch at 3 o'clock, physical right in both languages. */
+.wheel-pointer { top: 50%; right: -7px; width: 14px; height: 16px; margin-top: -8px; background: var(--foreground); clip-path: polygon(100% 0, 0 50%, 100% 100%); pointer-events: none; }
+
+/* Plate: --plate-h (56 / 80px). Line 1 is "Now: {title}" with the equaliser, or the winner (1 or 2 lines). */
+.wheel-plate { display: flex; flex-direction: column; justify-content: center; width: 100%; min-width: 0; height: var(--plate-h); text-align: center; }
+.wheel-plate.is-result { cursor: pointer; }
+.wheel-plate-line {
+  margin: 0; font-size: 1rem; font-weight: 700; line-height: 24px; overflow: hidden; overflow-wrap: anywhere; text-wrap: balance;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--title-lines); line-clamp: var(--title-lines);
+}
+.wheel-plate-line.is-now { display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+.wheel-plate-now { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wheel-plate-eq { height: 0.875rem; flex: none; color: var(--accent); }
+.wheel-plate-meta { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-meta); font-weight: 500; line-height: 20px; color: var(--muted-foreground); }
+
+/* Disc to wheel / wheel to disc (section 7). `full`: scale + opacity; `lite` (and `full` while audio
+   is loading, `.is-plain`): opacity only; `static`: a swap. Both start together. */
+@keyframes wheel-in { from { opacity: 0; scale: 0.84; } to { opacity: 1; scale: 1; } }
+@keyframes wheel-out { from { opacity: 1; scale: 1; } to { opacity: 0; scale: 0.86; } }
+@keyframes wheel-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes disc-cover { from { opacity: 1; scale: 1; } to { opacity: 0; scale: 0.84; } }
+@keyframes disc-return { from { opacity: 0; scale: 0.9; } to { opacity: 1; scale: 1; } }
+.disc-stage.is-covered { opacity: 0; pointer-events: none; }
+html.motion-full .wheel-stage { animation: wheel-in var(--dur-2) var(--ease-out) both; }
+html.motion-full .wheel-layer.is-closing .wheel-stage { animation: wheel-out var(--dur-1) var(--ease-in) both; }
+html.motion-full .disc-stage.is-covered { animation: disc-cover var(--dur-1) var(--ease-in) both; }
+html.motion-full .disc-stage.is-returning { animation: disc-return var(--dur-2) var(--ease-out) both; }
+html.motion-lite .wheel-stage, html.motion-full .hero-stage.is-plain .wheel-stage,
+html.motion-full .wheel-plate, html.motion-lite .wheel-plate,
+html.motion-lite .disc-stage.is-returning, html.motion-full .hero-stage.is-plain .disc-stage.is-returning { animation: amb-in var(--dur-2) var(--ease-out) both; }
+html.motion-lite .wheel-layer.is-closing .wheel-stage, html.motion-full .hero-stage.is-plain .wheel-layer.is-closing .wheel-stage,
+html.motion-full .wheel-layer.is-closing .wheel-plate, html.motion-lite .wheel-layer.is-closing .wheel-plate,
+html.motion-lite .disc-stage.is-covered, html.motion-full .hero-stage.is-plain .disc-stage.is-covered { animation: wheel-fade-out var(--dur-1) var(--ease-in) both; }
+/* Redraw: the new face fades in 140 ms. Plate text: 280 ms. Opacity only. */
+html.motion-full .wheel-face, html.motion-lite .wheel-face { animation: amb-in var(--dur-1) var(--ease-in) both; }
+html.motion-full .wheel-plate-line, html.motion-lite .wheel-plate-line { animation: amb-in var(--dur-2) var(--ease-out) both; }
+/* Low power on `lite`: the backdrop drift pauses while the wheel spins, so the wheel is the only moving layer. */
+html.motion-lite.wheel-spinning .backdrop-blob { animation-play-state: paused; }
+
+/* ---- v0.139 wheel: static tier and reduced motion (both lists). The rotation is listed; the
+   140 ms opacity fades of `.wheel.is-swapping` are not (D28). Landing never depends on either (D13). ---- */
+html.motion-static .wheel.is-spinning, html.motion-static .random-btn, html.motion-static .wheel-win { transition: none; }
+html.motion-static .random-btn:active { scale: none; }
+@media (prefers-reduced-motion: reduce) {
+  .wheel-stage, .wheel-plate, .wheel-face, .wheel-plate-line, .disc-stage.is-covered, .disc-stage.is-returning { animation: none !important; }
+  .wheel.is-spinning, .random-btn, .wheel-win { transition: none !important; }
+  .random-btn:active { scale: none !important; }
+}
+
+/* ==== v0.139 sections under Up next: genres, DJ mixes, lists (spec 5.7, 10.1) ==== */
+.section-title { display: flex; align-items: center; min-height: 44px; margin: 0; font-size: var(--text-section); font-weight: 800; line-height: 1.4; }
+.subsection-title { margin: 0; font-size: var(--text-row); font-weight: 700; line-height: 1.4; color: var(--muted-foreground); }
+.view-title { margin: 0; outline: none; font-size: 1.75rem; font-weight: 900; line-height: 1.3; overflow-wrap: anywhere; }
+html[dir="rtl"] .view-title { line-height: 1.5; }
+.more-btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding-inline: 20px;
+  border-radius: 999px; border: 1px solid var(--border); color: var(--foreground);
+  font-size: 0.875rem; font-weight: 700; text-align: center;
+}
+.more-btn:hover { background-color: var(--surface-hover); }
+.disclosure-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 44px;
+  padding-inline: 12px; border-radius: var(--radius-card); border: 1px solid var(--hair);
+  color: var(--foreground); font-size: var(--text-row); font-weight: 700; text-align: start;
+}
+.disclosure-btn:hover { background-color: var(--surface-hover); }
+
+/* Track rows (components/track-row.tsx): >= 56px, one button each. */
+.track-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 8px;
+  border-radius: 12px; color: var(--foreground); text-align: start;
+}
+@media (hover: hover) { .track-row:hover { background-color: var(--surface-hover); } }
+.track-row.is-active { background-color: var(--surface-active); }
+.yours-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 24px; }
+@media (min-width: 1024px) { .yours-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Genre tiles: 2 across on phones, 5 at 1024px, 6 from 1280px (about 172px square at 1440). Under
+   768px only the first six show until "All genres" is pressed. */
+.genre-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.genre-grid.is-capped > li:nth-child(n + 7) { display: none; }
+.genre-more, .mix-more { display: flex; margin: 12px auto 0; }
+@media (min-width: 560px) { .genre-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 768px) {
+  .genre-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .genre-grid.is-capped > li:nth-child(n + 7) { display: block; }
+  .genre-more, .mix-more { display: none; }
+}
+@media (min-width: 1024px) { .genre-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; } }
+@media (min-width: 1280px) { .genre-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+/* Cover ground (10.1): the genre's colour at 135 degrees running to near-black; white ink on it. */
+.genre-cover {
+  display: block; overflow: hidden; color: #fff;
+  background: linear-gradient(135deg, var(--g) 0%, color-mix(in oklch, var(--g) 45%, #0b0910) 100%);
+}
+.genre-cover-art { display: block; width: 100%; height: 100%; }
+.genre-tile { position: relative; aspect-ratio: 1; border-radius: var(--radius-card); }
+.genre-tile-link { position: absolute; inset: 0; display: block; overflow: hidden; border-radius: inherit; color: #fff; }
+.genre-tile-cover { position: absolute; inset: 0; }
+/* The name sits on a dark scrim, so its contrast never depends on a manifest colour. */
+.genre-tile-scrim { position: absolute; inset: 0; background: linear-gradient(to top, rgb(0 0 0 / 0.74) 0%, rgb(0 0 0 / 0.4) 34%, transparent 64%); }
+.genre-tile-text { position: absolute; inset-inline: 12px 60px; bottom: 10px; display: flex; flex-direction: column; text-align: start; }
+.genre-tile-name {
+  overflow: hidden; overflow-wrap: anywhere; font-size: var(--text-section); font-weight: 800; line-height: 1.3;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
+html[dir="rtl"] .genre-tile-name { line-height: 1.5; }
+.genre-tile-eq { height: 0.75rem; margin-inline-start: 8px; color: var(--accent); }
+.genre-tile-count { font-size: var(--text-meta); font-weight: 500; line-height: 20px; color: rgb(255 255 255 / 0.86); }
+@media (hover: hover) { .genre-tile-link:hover .genre-tile-scrim { background: linear-gradient(to top, rgb(0 0 0 / 0.8) 0%, rgb(0 0 0 / 0.48) 40%, rgb(0 0 0 / 0.08) 100%); } }
+/* Play: a 44px dark scrim circle at the bottom-end; a sibling of the link, never inside it (D23, D29). */
+.genre-play {
+  position: absolute; inset-inline-end: 8px; bottom: 8px; display: grid; place-items: center; width: 44px; height: 44px;
+  border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.24); background-color: rgb(0 0 0 / 0.58); color: #fff;
+}
+.genre-play:not(.is-blocked):hover { background-color: rgb(0 0 0 / 0.78); }
+/* "On the way": one inset panel; covers at 55% opacity (opacity only), 4 across on phones, 112px from 768px. */
+.genre-soon { margin-top: 16px; padding: 16px; border-radius: var(--radius-card); border: 1px solid var(--hair); background-color: var(--card); }
+.genre-soon-title { margin: 0; font-size: var(--text-row); font-weight: 800; line-height: 1.4; }
+.genre-soon-note { margin: 2px 0 12px; font-size: var(--text-meta); line-height: 20px; color: var(--muted-foreground); }
+.genre-soon-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 8px; margin: 0; padding: 0; list-style: none; }
+@media (min-width: 768px) { .genre-soon-list { grid-template-columns: repeat(7, minmax(0, 112px)); gap: 16px; } }
+.genre-soon-item { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.genre-soon-cover { width: 100%; aspect-ratio: 1; border-radius: 12px; opacity: 0.55; }
+.genre-soon-name { font-size: var(--text-meta); font-weight: 700; line-height: 1.4; color: var(--muted-foreground); overflow-wrap: anywhere; }
+
+/* DJ mixes (components/cards.tsx): ONE card component. Under 768px a 64px row (first five, then
+   "Show n more"); from 768px a tile, five across from 1024px. */
+.mix-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.mix-grid.is-capped > li.is-extra { display: none; }
+.mix-card {
+  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: 64px; padding-inline: 8px 12px;
+  border-radius: var(--radius-card); border: 1px solid var(--hair); background-color: var(--card);
+  color: var(--foreground); text-align: start; transition: scale var(--dur-1) var(--ease-out);
+}
+@media (hover: hover) { .mix-card:hover { background-image: linear-gradient(var(--surface-hover), var(--surface-hover)); } }
+.mix-card:active { scale: 0.98; }
+.mix-card-art { position: relative; flex: none; width: 48px; height: 48px; overflow: hidden; border-radius: 10px; }
+.mix-card-play { display: none; }
+.mix-card-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.mix-card-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-row); font-weight: 600; line-height: 24px; }
+.mix-card.is-active .mix-card-title { color: var(--accent); }
+.mix-card-meta { font-size: var(--text-meta); font-weight: 500; line-height: 20px; color: var(--muted-foreground); }
+@media (min-width: 768px) {
+  .mix-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .mix-grid.is-capped > li.is-extra { display: block; }
+  .mix-card { flex-direction: column; align-items: stretch; gap: 8px; height: auto; padding: 8px; }
+  .mix-card-art { width: 100%; height: auto; aspect-ratio: 1; border-radius: 12px; }
+  .mix-card-play {
+    position: absolute; inset-inline-end: 8px; bottom: 8px; display: grid; place-items: center; width: 36px; height: 36px;
+    border-radius: 50%; background-color: rgb(0 0 0 / 0.58); color: #fff; opacity: 0; transition: opacity var(--dur-1) var(--ease-out);
+  }
+  .mix-card:hover .mix-card-play, .mix-card:focus-visible .mix-card-play, .mix-card-play.is-active { opacity: 1; }
+  .mix-card-text { padding-inline: 4px; }
+}
+@media (min-width: 1024px) { .mix-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+
+/* ---- v0.139 sections: static tier and reduced motion (both lists) ---- */
+html.motion-static .mix-card, html.motion-static .mix-card-play { transition: none; }
+html.motion-static .mix-card:active { scale: none; }
+@media (prefers-reduced-motion: reduce) {
+  .mix-card, .mix-card-play { transition: none !important; }
+  .mix-card:active { scale: none !important; }
 }

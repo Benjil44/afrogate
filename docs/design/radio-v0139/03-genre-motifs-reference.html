@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#0b0910;display:grid;grid-template-columns:repeat(4,240px);gap:12px;padding:12px}
+.t{width:240px;height:240px;border-radius:16px;color:#fff}.s{width:64px;height:64px;border-radius:8px;color:#fff}
+svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:10;stroke-linecap:round;stroke-linejoin:round}
+.a{opacity:.9}.b{opacity:.35}.f{fill:currentColor;stroke:none}</style>
+<script>
+const g=h=>`linear-gradient(135deg, oklch(0.50 0.13 ${h}) 0%, color-mix(in oklch, oklch(0.50 0.13 ${h}) 45%, #0b0910) 100%)`;
+const m=[[172,`<path class=a d="M44 144 A30 30 0 0 1 54.2 106 A30 30 0 0 1 82 78.2 A30 30 0 0 1 120 68 A30 30 0 0 1 158 78.2 A30 30 0 0 1 185.8 106 A30 30 0 0 1 196 144"/><path class=b d="M80 144 A16 16 0 0 1 85.4 124 A16 16 0 0 1 100 109.4 A16 16 0 0 1 120 104 A16 16 0 0 1 140 109.4 A16 16 0 0 1 154.6 124 A16 16 0 0 1 160 144"/><circle class="a f" cx=120 cy=144 r=7 />`],
+[216,`<line class=a x1=100.2 y1=152.2 x2=40.8 y2=92.8 /><line class=b x1=112.8 y1=145 x2=83.8 y2=36.8 /><line class=a x1=127.2 y1=145 x2=156.2 y2=36.8 /><line class=b x1=139.8 y1=152.2 x2=199.2 y2=92.8 />`],
+[348,`<path class=b d="M40 128 C70 128 80 72 110 72 C135 72 140 100 160 100"/><path class=a d="M40 72 C70 72 80 128 110 128 C135 128 140 100 160 100"/><path class=a d="M160 100 L200 100"/>`],
+[304,`<rect class="a f" x=44 y=44 width=96 height=28 rx=8 /><rect class="b f" x=100 y=86 width=96 height=28 rx=8 /><rect class="a f" x=64 y=128 width=96 height=28 rx=8 />`],
+[260,`<path class=a d="M64 100 A56 56 0 0 1 176 100 Z"/><line style="opacity:.9" x1=64 y1=124 x2=176 y2=124 /><line style="opacity:.55" x1=82 y1=146 x2=158 y2=146 /><line style="opacity:.3" x1=100 y1=168 x2=140 y2=168 />`],
+[30,`<polyline class=a points="40,92 88,92 102,68 116,132 134,36 150,92 200,92"/><polyline class=b transform="translate(0 34)" points="40,92 88,92 102,68 116,132 134,36 150,92 200,92"/>`],
+[128,`<line class=b x1=64 y1=32 x2=64 y2=168 /><line class=b x1=92 y1=32 x2=92 y2=168 /><line class=b x1=148 y1=32 x2=148 y2=168 /><line class=b x1=176 y1=32 x2=176 y2=168 /><path class=a d="M120 32 Q98 66 120 100 T120 168"/>`],
+[330,`<circle class=a cx=120 cy=104 r=30 /><circle class=b cx=120 cy=104 r=54 /><circle class=b cx=120 cy=104 r=78 /><circle class="a f" cx=120 cy=104 r=9 />`]];
+for(const [h,s] of m){document.write(`<div><div class=t style="background:${g(h)}"><svg viewBox="0 0 240 240">${s}</svg></div><div class=s style="background:${g(h)};margin-top:6px"><svg viewBox="0 0 240 240">${s}</svg></div></div>`)}
+</script>

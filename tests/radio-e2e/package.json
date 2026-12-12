@@ -1,0 +1,10 @@
+{
+  "name": "@afrows/radio-e2e",
+  "private": true,
+  "description": "Browser acceptance tests for Afrows Radio v0.139. Reuses @playwright/test from the repo root node_modules (no new dependency).",
+  "scripts": {
+    "fixtures": "node fixtures/generate.cjs",
+    "test": "playwright test -c playwright.config.ts",
+    "test:headed": "playwright test -c playwright.config.ts --headed"
+  }
+}

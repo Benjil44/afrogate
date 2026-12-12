@@ -3,6 +3,7 @@ import { Share2 } from 'lucide-react';
 import { IconButton } from '@/components/transport';
 import { fill, useLang } from '@/i18n';
 import { trackShareUrl } from '@/lib/route';
+import { displayArtist, displayTitle } from '@/lib/title';
 import type { Track } from '@/lib/tracks';
 import { cn } from '@/lib/utils';
 
@@ -52,9 +53,12 @@ export function ShareButton({ track, size, className }: { track: Track; size?: '
   const share = async () => {
     if (!track.src) return;
     const url = trackShareUrl(track.id);
+    // The share text is the cleaned title (D19); the artist only when `displayArtist` keeps one.
+    const title = displayTitle(track.title);
+    const artist = displayArtist(track.artist, track.title);
     if (typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: track.title, text: track.artist ? `${track.title} — ${track.artist}` : track.title, url });
+        await navigator.share({ title, text: artist ? `${title} — ${artist}` : title, url });
         return;
       } catch (err) {
         const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
@@ -67,7 +71,7 @@ export function ShareButton({ track, size, className }: { track: Track; size?: '
 
   return (
     <span className={cn('relative inline-flex shrink-0', className)}>
-      <IconButton label={fill(t.app.shareTrack, { title: track.title })} size={size} disabled={!track.src} onClick={() => void share()} className="text-[var(--muted-foreground)]">
+      <IconButton label={fill(t.app.shareTrack, { title: displayTitle(track.title) })} size={size} disabled={!track.src} onClick={() => void share()} className="text-[var(--muted-foreground)]">
         <Share2 className="h-5 w-5" aria-hidden="true" />
       </IconButton>
       <span
