@@ -300,7 +300,7 @@ function bind(page: Page, lang: Lang, t: Dict, media: MediaLog, errors: string[]
     dislike: actions.getByRole('button', { name: new RegExp(`^(${esc(t.app.dislike)}|${esc(t.app.undislike)})$`) }),
     // Random and Spin are ONE element (D16): found by data-slot (wheel.tsx) so its changing name never loses it.
     random: page.locator('[data-slot="random"]'),
-    slider: hero.getByRole('slider'),
+    slider: hero.getByRole('slider', { name: t.player.seek }), // the volume slider is a second one
     title: hero.locator('h1.hero-title'),
     upnext,
     rows: upnext.locator('[data-row]'),
@@ -321,4 +321,15 @@ export async function pressedRows(app: App): Promise<boolean[]> {
 export async function startPlaying(app: App): Promise<string> {
   await app.play.click();
   return waitPlaying(app.page);
+}
+
+/**
+ * A regex for i18n copy with placeholders ("Back {n} seconds", "{n} ثانیه عقب"): the longest literal piece
+ * between placeholders, escaped. Splitting at the first `{` and taking [0] breaks on copy that starts with a
+ * placeholder (Persian word order) or holds regex characters such as "(".
+ */
+export function partRe(copy: string): RegExp {
+  const pieces = copy.split(/\{[a-zA-Z]+\}/).map((p) => p.trim()).filter(Boolean);
+  const longest = pieces.sort((a, b) => b.length - a.length)[0] ?? copy;
+  return new RegExp(esc(longest));
 }

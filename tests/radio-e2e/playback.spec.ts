@@ -1,12 +1,12 @@
 /** Transport, seek, like / dislike (criteria 8, 12, 13, 14, 15, 38). */
 import { expect, test } from '@playwright/test';
-import { audioState, open, pressedRows, rowNames, seekAudioTo, startPlaying, waitPlaying, rect, type Lang } from './helpers';
+import { audioState, open, partRe, pressedRows, rowNames, seekAudioTo, startPlaying, waitPlaying, rect, type Lang } from './helpers';
 
 for (const lang of ['en', 'fa'] as Lang[]) {
   test.describe(`playback (${lang})`, () => {
     test('PLAY starts audio; the glyph (label) flips on the press, Pause stops it', async ({ page }) => {
       const app = await open(page, { lang });
-      await expect(app.play).toHaveAccessibleName(app.t.player.play);
+      await expect(app.play).toHaveAccessibleName(app.t.player.start); // before the first press (transport.tsx)
       await expect(page.locator('#hero-stage')).toBeVisible();
       expect((await audioState(page)).count).toBe(0); // nothing downloads before the press
       await app.play.click();
@@ -25,6 +25,8 @@ for (const lang of ['en', 'fa'] as Lang[]) {
       await expect.poll(async () => (await audioState(page)).src).not.toBe(first);
       await waitPlaying(page);
       await expect.poll(() => app.title.innerText()).not.toBe(t1);
+      // Previous restarts the current track once it is past 3 s (player.tsx prev); stay under that.
+      await seekAudioTo(page, 0);
       await app.prev.click();
       await expect.poll(async () => (await audioState(page)).src).toBe(first);
     });
@@ -40,8 +42,8 @@ for (const lang of ['en', 'fa'] as Lang[]) {
       await page.keyboard.press(lang === 'fa' ? 'ArrowRight' : 'ArrowLeft');
       await expect.poll(async () => (await audioState(page)).time).toBeLessThan(before + 8);
       // Buttons (names from i18n: "Back {n} seconds" / "Forward {n} seconds").
-      await expect(app.hero.getByRole('button', { name: new RegExp(app.t.player.seekBack.split('{n}')[0]) })).toBeVisible();
-      await expect(app.hero.getByRole('button', { name: new RegExp(app.t.player.seekForward.split('{n}')[0]) })).toBeVisible();
+      await expect(app.hero.getByRole('button', { name: partRe(app.t.player.seekBack) })).toBeVisible();
+      await expect(app.hero.getByRole('button', { name: partRe(app.t.player.seekForward) })).toBeVisible();
     });
 
     test('slider value text is spoken words, not digits with colons (criterion 38)', async ({ page }) => {
@@ -53,7 +55,10 @@ for (const lang of ['en', 'fa'] as Lang[]) {
     });
 
     test('long mix: slider step is 30 s, PageDown 300 s (criterion 12)', async ({ page }) => {
+      // The share link cues the mix (TrackPage); the hero, and its slider, live on the home route only.
       const app = await open(page, { lang, hash: '#/track/mix-58' });
+      await expect(page.getByRole('button', { name: app.t.app.playThisTrack })).toBeVisible();
+      await page.evaluate(() => (location.hash = '#/'));
       await app.play.click();
       await waitPlaying(page);
       await expect.poll(async () => (await audioState(page)).duration).toBeGreaterThan(3000);
@@ -111,14 +116,17 @@ for (const lang of ['en', 'fa'] as Lang[]) {
       for (const n of names) expect(n).not.toContain(nowTitle);
       // It is listed under "Hidden from rotation" with a restore control (GUESS: on the library route).
       await page.evaluate(() => (location.hash = '#/library'));
-      await expect(page.getByText(new RegExp(app.t.app.hiddenList.split('{n}')[0]))).toBeVisible();
-      await expect(page.getByRole('button', { name: new RegExp(app.t.app.restore.split('{title}')[0]) }).first()).toBeVisible();
+      const hidden = page.getByRole('button', { name: partRe(app.t.app.hiddenList) });
+      await expect(hidden).toBeVisible();
+      await hidden.click(); // a closed disclosure (HiddenList in views.tsx)
+      await expect(page.getByRole('button', { name: partRe(app.t.app.restore) }).first()).toBeVisible();
     });
 
     test('dislike in a 1-track category hands over to All music with a toast (criterion 15)', async ({ page }) => {
-      const app = await open(page, { lang, hash: '#/station/only-chill' });
-      await page.getByRole('button', { name: /Play station|پخش/ }).first().click().catch(() => undefined); // GUESS: station page play button
+      const app = await open(page, { lang, hash: '#/station/chill' });
+      await page.getByRole('button', { name: app.t.discover.playInOrder }).click(); // StationPage (views.tsx)
       await waitPlaying(page);
+      await page.evaluate(() => (location.hash = '#/')); // like / dislike live in the hero (home route)
       await app.dislike.click();
       await expect(page.getByText(app.t.player.playingFromAll)).toBeVisible();
       await waitPlaying(page);

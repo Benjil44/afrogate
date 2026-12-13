@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.139.1 - 2026-12-13
+
+- **Radio: the "track unavailable" notice fits a 360 px phone** (`apps/web/src/i18n/en.ts`, `fa.ts`). The hero status line is one 20 px line and truncated the old sentence; the copy is now "Track unavailable. Skipping in 3 s…" / "قطعه در دسترس نیست؛ ۳ ثانیه تا بعدی…" (measured 211 / 217 px of 337 px at 360 px wide).
+- **Radio e2e harness repairs** (`tests/radio-e2e/`): the seek slider is located by name (the volume slider is a second one); the first PLAY label is "Start the music"; a `partRe` helper builds regexes from i18n copy with placeholders or "(" safely; Previous is pressed before the 3 s restart point; the long-mix and station tests start on their sub-page and return home to the hero; the Hidden list disclosure is opened before looking for Restore. Timing-sensitive tests still fail under parallel load; the suite is not yet a release gate.
+
 ## 0.139.0 - 2026-12-12
 
 - **afrows.com radio redesign: one page built around a record (`apps/web` only; spec `docs/design/radio-v0139/03-final-spec.md`, build log `docs/design/radio-v0139/04-build-log.md`).** The three-panel shell is gone. The page is one centred column that scrolls as a document: a hero player with a spinning record, "Up next" directly under it, a wheel for a random track, then genres and DJ mixes. Not committed or deployed by this entry.

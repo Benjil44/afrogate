@@ -45,7 +45,7 @@ export const fa: Dict = {
     stationEmptyBody: 'فعلاً چیزی برای پخش در این ایستگاه نیست.',
     playAll: 'پخش همهٔ موسیقی‌ها',
     unavailable: 'در دسترس نیست',
-    skipping: 'این قطعه در دسترس نیست. تا ۳ ثانیهٔ دیگر قطعهٔ بعدی پخش می‌شود…',
+    skipping: 'قطعه در دسترس نیست؛ ۳ ثانیه تا بعدی…',
     trackFailed: 'پخش این قطعه ممکن نشد.',
     offline: 'آفلاین هستی؛ بخش بارگذاری‌شده پخش می‌شود',
     nowPlayingAnnounce: 'در حال پخش: {title}، {artist}',

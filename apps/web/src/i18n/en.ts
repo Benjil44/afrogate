@@ -49,7 +49,7 @@ export const en = {
     stationEmptyBody: 'There is nothing to play here right now.',
     playAll: 'Play All music',
     unavailable: 'Unavailable',
-    skipping: 'This track is unavailable. Skipping to the next one in 3 seconds…',
+    skipping: 'Track unavailable. Skipping in 3 s…',
     trackFailed: 'This track could not be played.',
     offline: 'Offline, playing buffered audio',
     nowPlayingAnnounce: 'Now playing: {title}, {artist}',
