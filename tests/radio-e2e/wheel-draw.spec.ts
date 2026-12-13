@@ -47,13 +47,18 @@ test.describe('drawWheel uniformity (criterion 23)', () => {
       const wins = new Map<string, number>();
       const sectorHits = new Array<number>(sectors).fill(0);
       const RUNS = 100_000;
+      // Plain counters in the loop: a Playwright expect() per run (200,000 of them) took longer than 10 minutes.
+      let misplaced = 0;
+      let repeated = 0;
       for (let i = 0; i < RUNS; i++) {
         const d = drawWheel(eligible, sectors, src)!;
         wins.set(d.winnerId, (wins.get(d.winnerId) ?? 0) + 1);
         sectorHits[d.winnerIndex]++;
-        expect(d.shownIds[d.winnerIndex]).toBe(d.winnerId);
-        if (i < 200) expect(new Set(d.shownIds).size).toBe(d.shownIds.length);
+        if (d.shownIds[d.winnerIndex] !== d.winnerId) misplaced++;
+        if (i < 200 && new Set(d.shownIds).size !== d.shownIds.length) repeated++;
       }
+      expect(misplaced).toBe(0);
+      expect(repeated).toBe(0);
       const counts = eligible.map((e) => wins.get(e.id) ?? 0);
       expect(chi2(counts, RUNS / 187)).toBeLessThan(chi2Crit(186));
       expect(chi2(sectorHits, RUNS / sectors)).toBeLessThan(chi2Crit(sectors - 1));

@@ -1,6 +1,6 @@
 /** Up next (criteria 16-21). Rows are `[data-row]` buttons with aria-pressed inside section[aria-labelledby=upnext-title]. */
 import { expect, test } from '@playwright/test';
-import { audioState, digit, open, pressedRows, rect, rowNames, setHidden, startPlaying, tplRegex, waitPlaying, seekAudioTo, type Lang } from './helpers';
+import { audioState, digit, open, pressedRows, rect, rowNames, rowTitle, setHidden, startPlaying, tplRegex, waitPlaying, seekAudioTo, type Lang } from './helpers';
 
 for (const lang of ['en', 'fa'] as Lang[]) {
   test.describe(`Up next (${lang})`, () => {
@@ -38,8 +38,8 @@ for (const lang of ['en', 'fa'] as Lang[]) {
       // No row changed position and no title was reordered.
       const ys1 = await Promise.all([0, 1, 2, 3, 4].map(async (i) => (await rect(app.rows.nth(i))).y));
       expect(ys1).toEqual(ys0);
-      const base = names0.map((n) => n.split(',')[0]);
-      const now = (await rowNames(app)).map((n) => n.split(',')[0]);
+      const base = names0.map((n) => rowTitle(n, app.t));
+      const now = (await rowNames(app)).map((n) => rowTitle(n, app.t));
       expect(now).toEqual(base);
     });
 
@@ -55,7 +55,8 @@ for (const lang of ['en', 'fa'] as Lang[]) {
       const app = await open(page, { lang });
       for (let i = 0; i < 4; i++) await app.rows.nth(i).click();
       await expect(app.upnext.locator('#upnext-title')).toBeVisible();
-      await app.rows.nth(4).click();
+      // The fifth row is aria-disabled when four are picked; Playwright waits for "enabled", so force the press.
+      await app.rows.nth(4).click({ force: true });
       await expect(app.rows.nth(4)).toHaveAttribute('aria-pressed', 'false');
       await expect(app.upnextStatus).toContainText(app.t.upnext.full.replace('{max}', digit(4, lang)).slice(0, 12));
       expect(await pressedRows(app)).toEqual([true, true, true, true, false]);
@@ -76,10 +77,11 @@ for (const lang of ['en', 'fa'] as Lang[]) {
       const before = (await audioState(page)).src;
       await app.next.click();
       await expect.poll(async () => (await audioState(page)).src).not.toBe(before);
-      await expect(app.title).toContainText(first.split(',')[0].replace(/^[^:]*: /, '').trim().slice(0, 12));
+      const firstTitle = rowTitle(first, app.t);
+      await expect(app.title).toContainText(firstTitle.slice(0, 12));
       await expect(app.rows).toHaveCount(5);
       const after = await rowNames(app);
-      expect(after.some((n) => n.startsWith(first.split(',')[0]))).toBe(false);
+      expect(after.some((n) => rowTitle(n, app.t) === firstTitle)).toBe(false);
     });
 
     test('picks survive in localStorage, not on the network (criterion 20)', async ({ page }) => {
@@ -109,9 +111,9 @@ for (const lang of ['en', 'fa'] as Lang[]) {
     test('New suggestions replaces only unpicked rows', async ({ page }) => {
       const app = await open(page, { lang });
       await app.rows.nth(1).click();
-      const kept = (await rowNames(app))[1].split(',')[0];
+      const kept = rowTitle((await rowNames(app))[1], app.t);
       await app.upnext.getByRole('button', { name: app.t.upnext.refresh }).click();
-      await expect.poll(async () => (await rowNames(app))[1].split(',')[0]).toBe(kept);
+      await expect.poll(async () => rowTitle((await rowNames(app))[1], app.t)).toBe(kept);
       await expect(app.rows.nth(1)).toHaveAttribute('aria-pressed', 'true');
     });
   });
@@ -121,7 +123,7 @@ test('in a 1-track category the chip reads "From All music" and the status line 
   const app = await open(page, { lang: 'en' });
   await page.getByRole('button', { name: app.t.app.playStationNamed.replace('{name}', 'Chill') }).click(); // GUESS: tile play button
   await waitPlaying(page);
-  await expect(app.upnext.getByText(app.t.upnext.chipWidened)).toBeVisible();
+  await expect(app.upnext.getByText(app.t.upnext.chipWidened).filter({ visible: true }).first()).toBeVisible();
   await expect(app.upnextStatus).toContainText('Chill');
   await setHidden(page, false);
 });

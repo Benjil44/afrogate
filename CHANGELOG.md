@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Radio e2e suite is green: 130 of 130** (`tests/radio-e2e/`, test code only, nothing deployed). 125 browser tests (2 workers, 23 min) and the 5 `drawWheel` fairness tests (100,000 seeded runs each) pass. Harness fixes: Up next row titles read through a `rowTitle` helper (the "Play next:" prefix and the Persian "،" separator); picked rows compared by title, not position; aria-disabled rows and Spin pressed with `force` (a normal click waited for the spin to end and spun again); only playing audio counts as a track change (the crossfade element preloads while paused); wheel size from the layout box (a turned square's bounding box grows); exact seek-button names; Tab-order test reads focus in one round trip per Tab; messy-title and long-mix tests cue on the track page and check the hero on home; fairness loops count mismatches instead of calling expect() 200,000 times. No app bug was found.
+
 ## 0.139.1 - 2026-12-13
 
 - **Radio: the "track unavailable" notice fits a 360 px phone** (`apps/web/src/i18n/en.ts`, `fa.ts`). The hero status line is one 20 px line and truncated the old sentence; the copy is now "Track unavailable. Skipping in 3 s…" / "قطعه در دسترس نیست؛ ۳ ثانیه تا بعدی…" (measured 211 / 217 px of 337 px at 360 px wide).

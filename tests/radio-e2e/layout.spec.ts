@@ -144,7 +144,10 @@ test.describe('long messy titles never overflow (criterion 40)', () => {
   for (const lang of LANGS) {
     test(`${lang}: messy titles on hero, rows, dock; site tag neither shown nor announced`, async ({ page }) => {
       await page.setViewportSize({ width: 360, height: 700 });
+      // The share link cues the track; the hero (and the dock rules) are checked on the home route.
+      // The track page itself prints the raw title on purpose ("Original title: …", D19).
       const app = await open(page, { lang, hash: '#/track/t01' });
+      await page.evaluate(() => (location.hash = '#/'));
       await expect(app.title).toBeVisible();
       await expect(page.locator('body')).not.toContainText('MusicViral');
       await expect(page.locator('body')).not.toContainText('nicmusic');
@@ -164,9 +167,12 @@ test.describe('long messy titles never overflow (criterion 40)', () => {
   test('en: the 60-character Persian title and the 110-character English title clamp without breaking the hero box', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 700 });
     const app = await open(page, { lang: 'en', hash: '#/track/t03' });
-    const a = await rect(app.hero);
-    await page.goto('/?lang=en#/track/t04');
+    await page.evaluate(() => (location.hash = '#/'));
     await expect(app.title).toBeVisible();
+    const a = await rect(app.hero);
+    await page.evaluate(() => (location.hash = '#/track/t04'));
+    await page.evaluate(() => (location.hash = '#/'));
+    await expect(app.title).toContainText('A Very Long Song');
     const b = await rect(app.hero);
     expect(Math.abs(a.h - b.h)).toBeLessThanOrEqual(1); // fixed title block: nothing below moves
   });

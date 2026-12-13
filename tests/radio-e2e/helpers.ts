@@ -333,3 +333,19 @@ export function partRe(copy: string): RegExp {
   const longest = pieces.sort((a, b) => b.length - a.length)[0] ?? copy;
   return new RegExp(esc(longest));
 }
+
+/**
+ * The title inside an Up next row's accessible name. Unpicked rows read `rowPick` ("Play next: {title}, {meta}"),
+ * picked rows `rowPicked` ("{title}, {meta}. Number {n}…"); Persian separates with "،". Built from the copy.
+ */
+export function rowTitle(label: string, t: Dict): string {
+  for (const tpl of [t.upnext.rowPick, t.upnext.rowPicked]) {
+    const [before, rest] = tpl.split('{title}');
+    const sep = rest.slice(0, rest.indexOf('{meta}'));
+    if (!label.startsWith(before)) continue;
+    const body = label.slice(before.length);
+    const cut = body.indexOf(sep);
+    if (cut >= 0) return body.slice(0, cut).trim();
+  }
+  return label.trim();
+}

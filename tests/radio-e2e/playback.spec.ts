@@ -1,6 +1,6 @@
 /** Transport, seek, like / dislike (criteria 8, 12, 13, 14, 15, 38). */
 import { expect, test } from '@playwright/test';
-import { audioState, open, partRe, pressedRows, rowNames, seekAudioTo, startPlaying, waitPlaying, rect, type Lang } from './helpers';
+import { audioState, digit, open, partRe, pressedRows, rowNames, seekAudioTo, startPlaying, waitPlaying, rect, type Lang } from './helpers';
 
 for (const lang of ['en', 'fa'] as Lang[]) {
   test.describe(`playback (${lang})`, () => {
@@ -39,11 +39,15 @@ for (const lang of ['en', 'fa'] as Lang[]) {
       // Forward is inline-end: Right in en, Left in fa (D18, owner decision 2).
       await page.keyboard.press(lang === 'fa' ? 'ArrowLeft' : 'ArrowRight');
       await expect.poll(async () => (await audioState(page)).time).toBeGreaterThan(before + 8);
+      // Back is measured from where the forward press landed (the song keeps playing in between).
+      const mid = (await audioState(page)).time;
+      await app.slider.focus();
       await page.keyboard.press(lang === 'fa' ? 'ArrowRight' : 'ArrowLeft');
-      await expect.poll(async () => (await audioState(page)).time).toBeLessThan(before + 8);
+      await expect.poll(async () => (await audioState(page)).time).toBeLessThan(mid - 5);
       // Buttons (names from i18n: "Back {n} seconds" / "Forward {n} seconds").
-      await expect(app.hero.getByRole('button', { name: partRe(app.t.player.seekBack) })).toBeVisible();
-      await expect(app.hero.getByRole('button', { name: partRe(app.t.player.seekForward) })).toBeVisible();
+      // Exact names for a song: the step is 10 s (the dock's copies are outside the hero).
+      await expect(app.hero.getByRole('button', { name: app.t.player.seekBack.replace('{n}', digit(10, lang)), exact: true })).toBeVisible();
+      await expect(app.hero.getByRole('button', { name: app.t.player.seekForward.replace('{n}', digit(10, lang)), exact: true })).toBeVisible();
     });
 
     test('slider value text is spoken words, not digits with colons (criterion 38)', async ({ page }) => {

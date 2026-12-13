@@ -32,7 +32,7 @@ for (const lang of ['en', 'fa'] as Lang[]) {
       expect(labels.length).toBeGreaterThanOrEqual(3);
       expect(new Set(labels).size).toBe(labels.length);
       // The plate carries the current title and the count (criterion 29).
-      await expect(app.page.getByText(tplRegex(app.t.wheel.count))).toBeVisible();
+      await expect(app.page.getByText(tplRegex(app.t.wheel.count)).filter({ visible: true }).first()).toBeVisible(); // a live-region copy also exists
       // Escape closes it and gives the disc back; focus has not moved.
       await page.keyboard.press('Escape');
       await expect(wheelImg(app)).toHaveCount(0);
@@ -61,10 +61,14 @@ for (const lang of ['en', 'fa'] as Lang[]) {
       const srcs = new Set<string>();
       await page.evaluate(() => {
         const list = (window as unknown as { __audios: HTMLMediaElement[] }).__audios;
-        (window as unknown as { __seen: Set<string> }).__seen = new Set(list.map((a) => a.currentSrc));
-        setInterval(() => list.forEach((a) => a.currentSrc && (window as unknown as { __seen: Set<string> }).__seen.add(a.currentSrc)), 25);
+        // Only PLAYING sources count: the crossfade element preloads the next track while paused.
+        const w = window as unknown as { __seen: Set<string> };
+        w.__seen = new Set(list.filter((a) => !a.paused).map((a) => a.currentSrc));
+        setInterval(() => list.forEach((a) => !a.paused && a.currentSrc && w.__seen.add(a.currentSrc)), 25);
       });
-      for (let i = 0; i < 5; i++) await app.random.click({ delay: 10 }).catch(() => undefined);
+      // force: Spin is aria-disabled while it turns, and a normal click would WAIT for it to end, then reopen
+      // and spin the wheel again. The presses must land during the one spin.
+      for (let i = 0; i < 5; i++) await app.random.click({ delay: 10, force: true }).catch(() => undefined);
       await expect(wheelImg(app)).toHaveCount(0, { timeout: 20_000 });
       const seen = await page.evaluate(() => [...(window as unknown as { __seen: Set<string> }).__seen]);
       seen.forEach((s) => srcs.add(s));
@@ -128,9 +132,11 @@ test('pointer and labels are never mirrored: same wheel geometry in fa and en (c
     const img = wheelImg(app);
     await expect(img).toBeVisible();
     const r = await rect(img);
+    // Size from the layout box: the wheel may be turned, and a turned square's bounding box grows with the angle.
+    const size = await img.evaluate((el) => [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight]);
     // The wheel element opts out of direction (dir="ltr", spec 8.5).
     expect(await img.getAttribute('dir')).toBe('ltr');
-    rects[lang] = [Math.round(r.w), Math.round(r.h)];
+    rects[lang] = size;
     // GUESS: pointer is .wheel-pointer; it sits on the physical right half of the wheel in both languages.
     const ptr = await rect(p.locator('.wheel-pointer'));
     expect(ptr.x + ptr.w / 2).toBeGreaterThan(r.x + r.w / 2);
@@ -147,7 +153,7 @@ test.describe('wheel scope (criterion 30)', () => {
     await waitPlaying(page);
     await app.random.click();
     await expect(wheelImg(app)).toBeVisible();
-    await expect(page.getByText(app.t.wheel.from.replace('{name}', app.t.player.allMusic))).toBeVisible();
+    await expect(page.getByText(app.t.wheel.from.replace('{name}', app.t.player.allMusic)).filter({ visible: true }).first()).toBeVisible();
     expect(await names(app).count()).toBeGreaterThanOrEqual(3);
   });
 });
