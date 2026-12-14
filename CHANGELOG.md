@@ -4,6 +4,43 @@
 
 - **Radio e2e suite is green: 130 of 130** (`tests/radio-e2e/`, test code only, nothing deployed). 125 browser tests (2 workers, 23 min) and the 5 `drawWheel` fairness tests (100,000 seeded runs each) pass. Harness fixes: Up next row titles read through a `rowTitle` helper (the "Play next:" prefix and the Persian "،" separator); picked rows compared by title, not position; aria-disabled rows and Spin pressed with `force` (a normal click waited for the spin to end and spun again); only playing audio counts as a track change (the crossfade element preloads while paused); wheel size from the layout box (a turned square's bounding box grows); exact seek-button names; Tab-order test reads focus in one round trip per Tab; messy-title and long-mix tests cue on the track page and check the hero on home; fairness loops count mismatches instead of calling expect() 200,000 times. No app bug was found.
 
+## 0.140.0 - 2026-12-14
+
+- **afrows.com radio: the wheel becomes the Dial, a light wall behind the page, and warm Next (`apps/web` only; spec `docs/design/radio-v0140-wheel/03-final-spec.md`, build log `docs/design/radio-v0140-wheel/04-build-log.md`).** Not deployed by this entry.
+  - **Music never stops on a locked phone (owner rule).** The wheel still lands from a timer created in the Spin press. Warm next runs only from media events and one debounced timer: no rAF, `transitionend`, `animationend`, `IntersectionObserver` or visibility in any playback path. The e2e harness now also swallows `animationend` / `animationcancel`.
+  - **The Dial** (`components/wheel.tsx`, `styles.css`): a turntable platter 2S wide seen through the record's window.
+    - 12 sectors carry their names on the spokes and a label-art medallion each.
+    - A stylus lifts and drops, and a two-shot camera pulls wide for the middle of the spin (`wheel-spin` / `wheel-shot` / `wheel-fades` keyframes, 3.2 s on `full`, 2.4 s on `lite`).
+    - On landing, a winner outline, a ping and a pop.
+    - Open, cancel and hand-back camera moves carry the winner's cover back onto the record.
+    - On phones Close is a 44 px chip in thumb reach.
+    - On `static` everything is a plain swap.
+    - The draw (`lib/wheel.ts`) is unchanged.
+  - **Wheel logic.**
+    - Result card: "The wheel picked" with the artist or long-mix length, and the title.
+    - One live announcement in the wheel's own words.
+    - Pause during the spin cues the winner ("Ready · press Play").
+    - A winner that is already playing is not restarted.
+    - Spin again is guarded for 600 ms and always draws fresh.
+    - A failed winner says so and the wheel closes.
+    - An ad mid-spin cancels without a result.
+    - A short haptic on touch landings.
+  - **The light wall** (`components/backdrop.tsx`, `lib/player.tsx`, `components/playback-settings.tsx`): four light pools at the window's edges, coloured from the cover hue (never amber).
+    - On desktop they follow bass, mids and highs through a smoothed, slew-limited follower inside the existing analyser frame: opacity only, at most .80.
+    - Phones get a slow breathe and no analyser.
+    - A new **Background: Animated / Calm** setting (`afrows.bgCalm`, this device only) holds the wall still on any tier.
+  - **Warm next** (`lib/warm.ts`, `lib/player.tsx`): once the current track is 30 s ahead (or fully buffered), the spare `<audio>` element loads what Next would play.
+    - It uses `preload="auto"`, or metadata only for long mixes and iOS, and is never played early.
+    - Manual Next, picks and wheel plays swap to it and start at once.
+    - Off with Data Saver, during ads, crossfades and pauses, and while the current track runs low.
+    - **`WARM_SWAP_ON_AUTO` ships `false`:** automatic advances keep the cold path or the crossfade (which reuses the warmed element without reloading) until a real locked-phone check on Android and iOS.
+  - **Player-wide motion:** the buffering ring breathes and a like sends one ring ping; press feedback was audited (all transport buttons and the pill).
+  - i18n: `wheel.picked`, `again`, `pickedAnnounce`, `cued`, `cuedAnnounce`, `failedAfter`, `player.background`, `bgAnimated`, `bgCalm` in fa + en; new `announce-as` command.
+  - Tests:
+    - e2e W1 to W13, B1 to B4 (`backdrop.spec.ts`, new) and P1 to P7.
+    - Unit tests: `apps/web/test/warm.test.ts` (8 cases).
+    - Bundle (gzip): JS 51.5 kB, CSS 16.5 kB (v0.139.1: 48.1 / 14.8).
+
 ## 0.139.1 - 2026-12-13
 
 - **Radio: the "track unavailable" notice fits a 360 px phone** (`apps/web/src/i18n/en.ts`, `fa.ts`). The hero status line is one 20 px line and truncated the old sentence; the copy is now "Track unavailable. Skipping in 3 s…" / "قطعه در دسترس نیست؛ ۳ ثانیه تا بعدی…" (measured 211 / 217 px of 337 px at 360 px wide).
