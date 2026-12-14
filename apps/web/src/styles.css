@@ -1169,6 +1169,22 @@ html.motion-static .wheel-ping { display: none; }
   .wheel-ping { display: none; }
 }
 
+/* ---- v0.140 player-wide motion (D-19): the buffering ring breathes (opacity .35 to .7, 1.2 s) and a set
+   like sends one 40px ring ping (400 ms). Opacity / transform only; `static` and reduced motion: none. ---- */
+@keyframes ring-breathe { from { opacity: 0.35; } to { opacity: 0.7; } }
+html:not(.motion-static) .disc-stage.is-buffering .disc-ring-on { animation: ring-breathe 1200ms ease-in-out infinite alternate; }
+html.is-hidden .disc-stage.is-buffering .disc-ring-on, html.hero-off .disc-stage.is-buffering .disc-ring-on { animation-play-state: paused; }
+.like-ring {
+  position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px;
+  border-radius: 50%; border: 2px solid var(--state-active); pointer-events: none;
+  animation: ring-ping 400ms var(--ease-out) both;
+}
+html.motion-static .like-ring { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .disc-stage.is-buffering .disc-ring-on { animation: none !important; }
+  .like-ring { display: none; }
+}
+
 /* ==== v0.139 sections under Up next: genres, DJ mixes, lists (spec 5.7, 10.1) ==== */
 .section-title { display: flex; align-items: center; min-height: 44px; margin: 0; font-size: var(--text-section); font-weight: 800; line-height: 1.4; }
 .subsection-title { margin: 0; font-size: var(--text-row); font-weight: 700; line-height: 1.4; color: var(--muted-foreground); }

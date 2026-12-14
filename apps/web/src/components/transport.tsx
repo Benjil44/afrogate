@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react';
+import { forwardRef, useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from 'react';
 import { Heart, Pause, Play, Repeat, Repeat1, RotateCcw, RotateCw, Shuffle, SkipBack, SkipForward, ThumbsDown, Volume1, Volume2, VolumeX } from 'lucide-react';
 import { NUMBER_LOCALE, fill, formatNumber, useLang } from '@/i18n';
 import { TrackArt } from '@/components/art';
@@ -346,6 +346,14 @@ export function LikeButton({ size }: { size?: IconButtonProps['size'] }) {
   const { isLiked } = useCollection();
   const act = useLikeAction();
   const liked = track.src ? isLiked(track.id) : false;
+  // v0.140 (D-19): one ring ping when a like is SET on this track (not when a liked track comes up).
+  const seen = useRef({ id: track.id, liked });
+  const [ping, setPing] = useState(0);
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = { id: track.id, liked };
+    if (before.id === track.id && !before.liked && liked) setPing((n) => n + 1);
+  }, [track.id, liked]);
   return (
     <IconButton
       label={liked ? t.app.unlike : t.app.like}
@@ -357,6 +365,7 @@ export function LikeButton({ size }: { size?: IconButtonProps['size'] }) {
       className={cn(liked ? 'text-[var(--state-active)]' : 'text-[var(--muted-foreground)]')}
     >
       <Heart key={liked ? 'on' : 'off'} className={cn('h-5 w-5', liked && 'like-pop')} fill={liked ? 'currentColor' : 'none'} aria-hidden="true" />
+      {ping > 0 && liked && <span key={ping} aria-hidden="true" className="like-ring" />}
     </IconButton>
   );
 }
