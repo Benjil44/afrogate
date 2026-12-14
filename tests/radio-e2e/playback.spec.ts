@@ -156,3 +156,96 @@ test('rows keep their position while a track plays (no layout jump on play)', as
   expect(Math.abs(before.y - after.y)).toBeLessThan(1.5);
   expect((await pressedRows(app)).every((p) => !p)).toBe(true);
 });
+
+// ---- v0.140 warm next (spec 8A, P1 to P4, P6). `standbySrc` = the paused spare element's src (helpers.audioState).
+const file = (u: string) => decodeURIComponent(u.split('?')[0].split('/').pop() ?? '');
+
+test.describe('warm next (v0.140)', () => {
+  test('the standby holds the next track after the safety buffer (P1)', async ({ page }) => {
+    const app = await open(page, { lang: 'en' });
+    await startPlaying(app);
+    await expect.poll(async () => (await audioState(page)).standbySrc, { timeout: 5000 }).not.toBe('');
+    const warm = file((await audioState(page)).standbySrc);
+    const before = (await audioState(page)).src;
+    await app.next.click();
+    await expect.poll(async () => (await audioState(page)).src).not.toBe(before);
+    await waitPlaying(page);
+    expect(file((await audioState(page)).src)).toBe(warm);
+  });
+
+  test('works in shuffle and chains on Next (P2)', async ({ page }) => {
+    const app = await open(page, { lang: 'en' });
+    await startPlaying(app);
+    await app.hero.getByRole('button', { name: app.t.player.shuffle }).click();
+    const plays: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      // The warm target follows the shuffled queue (the 1.5 s debounce re-checks after the queue changed).
+      const current = file((await audioState(page)).src);
+      await expect.poll(async () => { const w = file((await audioState(page)).standbySrc); return w !== '' && w !== current; }, { timeout: 8000 }).toBe(true);
+      const warm = file((await audioState(page)).standbySrc);
+      await app.next.click();
+      await expect.poll(async () => file((await audioState(page)).src)).toBe(warm);
+      await waitPlaying(page);
+      plays.push(warm);
+    }
+    expect(new Set(plays).size).toBe(2); // the chain moved on to a third track
+  });
+
+  /** ms from the Next click to the first `playing` event of any element. */
+  async function timeNext(page: import('@playwright/test').Page, next: import('@playwright/test').Locator): Promise<number> {
+    await page.evaluate(() => {
+      const w = window as unknown as { __allAudios: HTMLMediaElement[]; __t0: number; __t1: number };
+      w.__t0 = 0;
+      w.__t1 = 0;
+      document.addEventListener('click', () => (w.__t0 = performance.now()), { capture: true, once: true });
+      for (const a of w.__allAudios) a.addEventListener('playing', () => { if (w.__t0 && !w.__t1) w.__t1 = performance.now(); }, { once: true });
+    });
+    await next.click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __t1: number }).__t1), { timeout: 15_000 }).toBeGreaterThan(0);
+    return page.evaluate(() => { const w = window as unknown as { __t0: number; __t1: number }; return w.__t1 - w.__t0; });
+  }
+
+  test('a warm Next is faster than a cold one (P3)', async ({ browser }) => {
+    test.setTimeout(120_000); // two pages, every media response held 800 ms
+    // Cold: Data Saver on (no warming). Every media request waits 800 ms at the host.
+    const cold = await browser.newPage();
+    const a = await open(cold, { lang: 'en', instrument: { saveData: true }, media: { delayMs: 800 } });
+    await startPlaying(a);
+    await cold.waitForTimeout(2000);
+    expect((await audioState(cold)).standbySrc).toBe('');
+    expect(await timeNext(cold, a.next)).toBeGreaterThanOrEqual(800);
+    await cold.close();
+    // Warm.
+    const warm = await browser.newPage();
+    const b = await open(warm, { lang: 'en', media: { delayMs: 800 } });
+    await startPlaying(b);
+    await expect.poll(async () => (await audioState(warm)).standbySrc, { timeout: 8000 }).not.toBe('');
+    // Let the standby finish buffering (40 s fixture, one response).
+    await expect.poll(() => warm.evaluate(() => {
+      const w = window as unknown as { __allAudios: HTMLMediaElement[] };
+      const s = w.__allAudios.find((x) => x.paused && x.getAttribute('src'));
+      return s ? s.readyState : 0;
+    }), { timeout: 8000 }).toBeGreaterThanOrEqual(3);
+    expect(await timeNext(warm, b.next)).toBeLessThan(400);
+    await warm.close();
+  });
+
+  test('Data Saver turns warming off (P4)', async ({ page }) => {
+    const app = await open(page, { lang: 'en', instrument: { saveData: true } });
+    await startPlaying(app);
+    await page.waitForTimeout(5000);
+    expect((await audioState(page)).standbySrc).toBe('');
+  });
+
+  test('no warming until the current track is safe (P6)', async ({ page }) => {
+    // The long mix, with the link stalling after ~29 s of audio: never 30 s ahead, never fully buffered.
+    // (A cut at 20 s left Chrome at readyState 0: its first read wants more than 160 KB.)
+    const app = await open(page, { lang: 'en', hash: '#/track/mix-58', ready: false, media: { stallAfterBytes: 44 + 8000 * 29 } });
+    await expect(page.getByRole('button', { name: app.t.app.playThisTrack })).toBeVisible();
+    await page.evaluate(() => (location.hash = '#/'));
+    await app.play.click();
+    await waitPlaying(page);
+    await page.waitForTimeout(4000);
+    expect((await audioState(page)).standbySrc).toBe('');
+  });
+});

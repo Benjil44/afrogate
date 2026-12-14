@@ -127,3 +127,23 @@ test('in a 1-track category the chip reads "From All music" and the status line 
   await expect(app.upnextStatus).toContainText('Chill');
   await setHidden(page, false);
 });
+
+test('a pick retargets the warm track (P5)', async ({ page }) => {
+  const app = await open(page, { lang: 'en' });
+  await startPlaying(app);
+  const file = (u: string) => decodeURIComponent(u.split('?')[0].split('/').pop() ?? '');
+  await expect.poll(async () => (await audioState(page)).standbySrc, { timeout: 5000 }).not.toBe('');
+  const old = file((await audioState(page)).standbySrc);
+  const name = (await rowNames(app))[3];
+  await app.rows.nth(3).click(); // pick 1
+  await expect.poll(async () => file((await audioState(page)).standbySrc), { timeout: 3000 }).not.toBe(old);
+  const warm = file((await audioState(page)).standbySrc);
+  expect(warm).not.toBe('');
+  // Only one standby exists: the old target is no longer loaded anywhere.
+  const loaded = await page.evaluate(() => (window as unknown as { __allAudios: HTMLMediaElement[] }).__allAudios.map((a) => a.getAttribute('src') ?? ''));
+  expect(loaded.filter((s) => file(s) === old)).toEqual([]);
+  // ...and it is the picked row: Next plays it.
+  await app.next.click();
+  await expect.poll(async () => file((await audioState(page)).src)).toBe(warm);
+  await expect(app.title).toContainText(rowTitle(name, app.t).slice(0, 12));
+});

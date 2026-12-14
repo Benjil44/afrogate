@@ -106,3 +106,42 @@ test.describe('motion tiers (owner decision 3)', () => {
     expect(b - a).toBe(0);
   });
 });
+
+test('hidden tab: auto-advance with warm next keeps the music going (P7)', async ({ page }) => {
+  // WARM_SWAP_ON_AUTO is false in v0.140 (pending a real locked-phone check): an automatic advance never
+  // swaps in the warmed element by itself. With the default 3 s crossfade (desktop) the fade reuses the
+  // warmed element without reloading it; with crossfade off the advance takes today's cold path on the
+  // element that was playing. Either way the next track plays while the tab is hidden.
+  const app = await open(page, { lang: 'en' });
+  await startPlaying(app);
+  const els = () => page.evaluate(() => {
+    const w = window as unknown as { __allAudios: HTMLMediaElement[] };
+    return w.__allAudios.map((a) => ({ src: a.getAttribute('src') ?? '', paused: a.paused }));
+  });
+  await expect.poll(async () => (await audioState(page)).standbySrc, { timeout: 5000 }).not.toBe('');
+  const before = await els();
+  const standbyIndex = before.findIndex((e) => e.paused && e.src);
+  const warm = before[standbyIndex].src;
+  await setHidden(page, true);
+  await seekAudioTo(page, 39.3);
+  await expect.poll(async () => { const s = await audioState(page); return s.src.endsWith(warm.split('/').pop() ?? '') && !s.paused; }, { timeout: 15_000 }).toBe(true);
+  const after = await els();
+  expect(after[standbyIndex].paused).toBe(false); // the crossfade played the warmed element itself
+  await waitPlaying(page);
+  await setHidden(page, false);
+});
+
+test('hidden tab, crossfade off: auto-advance takes the cold path and keeps playing (P7, WARM_SWAP_ON_AUTO = false)', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('afrows.crossfade', '0'));
+  const app = await open(page, { lang: 'en' });
+  const first = await startPlaying(app);
+  await expect.poll(async () => (await audioState(page)).standbySrc, { timeout: 5000 }).not.toBe('');
+  const activeIndex = await page.evaluate(() => (window as unknown as { __allAudios: HTMLMediaElement[] }).__allAudios.findIndex((a) => !a.paused));
+  await setHidden(page, true);
+  await seekAudioTo(page, 39.3);
+  await expect.poll(async () => { const s = await audioState(page); return s.src !== first && !s.paused; }, { timeout: 15_000 }).toBe(true);
+  const nowIndex = await page.evaluate(() => (window as unknown as { __allAudios: HTMLMediaElement[] }).__allAudios.findIndex((a) => !a.paused));
+  expect(nowIndex).toBe(activeIndex); // no swap on an automatic advance
+  await waitPlaying(page);
+  await setHidden(page, false);
+});

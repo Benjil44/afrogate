@@ -25,6 +25,7 @@ import {
   type Track,
 } from './tracks';
 import { peekNext, type NextResult } from './next';
+import { WARM_DEBOUNCE_MS, WARM_LONG_S, bufferOf, canSwap, warmAction } from './warm';
 import { displayArtist, displayTitle, hashIndex, seriesKey } from './title';
 
 /**
@@ -65,6 +66,15 @@ import { displayArtist, displayTitle, hashIndex, seriesKey } from './title';
  * continue hands over to All music (D24, `handoverSeq` lets the UI say so). Disliked ids are pushed
  * in by the collection through `setSkipIds` (the collection provider is a child of this one).
  * `wantPlay` exposes the listener's intent so PLAY never lies while buffering (D17).
+ *
+ * v0.140 warm next (`lib/warm.ts`, spec 8A): once the current track is buffered 30 s ahead (or fully),
+ * the SPARE element loads what Next would play (`peek(true)`; `preload="auto"`, metadata only for long
+ * mixes and iOS; never `play()`), so a manual Next / pick / wheel play starts at once by swapping
+ * elements. Off with Data Saver, during ads and crossfades, while paused, and while the current track
+ * runs low (< 10 s ahead). Driven ONLY by media events and one debounced timer: no rAF, no visibility,
+ * no IntersectionObserver. Automatic advances (track end, end of an ad break, skip after a failure) do
+ * NOT swap in this release (`WARM_SWAP_ON_AUTO = false`, pending a real locked-phone check); they keep
+ * the cold path or the crossfade (which reuses the warmed element without reloading it).
  */
 export { hashIndex, seriesKey };
 
@@ -235,7 +245,10 @@ interface ProgressState {
   buffered?: number;
 }
 
-/** End of the buffered range covering the playhead, else the last range end, else 0. */
+/**
+ * End of the buffered range covering the playhead, else the last range end, else 0 (an absolute time:
+ * the seek bar's buffered fill). Warm next reads seconds AHEAD through `warm.ts` `bufferOf` instead.
+ */
 function bufferedAhead(audio: HTMLAudioElement): number {
   try {
     const ranges = audio.buffered;
@@ -422,6 +435,12 @@ function probeVolumeControl(): boolean {
   }
 }
 
+/** Data Saver (`navigator.connection.saveData`): warming is off. `effectiveType` is deliberately not read. */
+function saveDataOn(): boolean {
+  const connection = typeof navigator === 'undefined' ? undefined : (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return connection?.saveData === true;
+}
+
 function isOnline(): boolean {
   return typeof navigator === 'undefined' || navigator.onLine !== false;
 }
@@ -527,6 +546,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const adWatchRef = useRef(0);
   /** Play the next ad of the break, or end it (kept in a ref: the element events call it). */
   const adNextRef = useRef<() => void>(() => undefined);
+  /** Warm next: the id loaded on the standby element (null = empty). */
+  const warmIdRef = useRef<string | null>(null);
+  /** A target whose warm load errored: not retried until the target changes. */
+  const warmSkipIdRef = useRef<string | null>(null);
+  /** False for the session after the browser refused to play a swapped-in element. */
+  const swapAllowedRef = useRef(true);
   const [ad, setAd] = useState(false);
 
   const updateCounters = useCallback((counters: AdCounters) => {
@@ -667,9 +692,30 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (audioRef.current) setGain(audioRef.current, 1);
   }, [clearAdWatch, setGain]);
 
-  /** Load (if needed) and play queue entry `pos`. Must run inside a user gesture the first time. */
+  /** The element that is not `audioRef.current`. */
+  const getStandby = useCallback((): HTMLAudioElement => {
+    const [a, b] = getAudios();
+    return audioRef.current === a ? b : a;
+  }, [getAudios]);
+
+  /** Empty the standby element (pause, unload, back to `preload="none"`). */
+  const clearWarm = useCallback(() => {
+    if (warmIdRef.current === null) return;
+    warmIdRef.current = null;
+    const standby = getStandby();
+    standby.pause();
+    standby.removeAttribute('src');
+    standby.load();
+    standby.preload = 'none';
+  }, [getStandby]);
+
+  /**
+   * Load (if needed) and play queue entry `pos`. Must run inside a user gesture the first time.
+   * `user`: false for the automatic starts (track end, end of an ad break, skip after a failure); only
+   * user starts may swap in the warmed standby element while `WARM_SWAP_ON_AUTO` is false.
+   */
   const startTrack = useCallback(
-    (pos: number) => {
+    (pos: number, user = true) => {
       const track = queueRef.current[pos];
       if (!track) return;
       finishFade();
@@ -685,41 +731,86 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
       // A picked track that starts (by any route) is no longer "next".
       if (picksRef.current.includes(track.id)) setPicks(picksRef.current.filter((id) => id !== track.id));
-      if (loadedIdRef.current !== track.id || !audio.currentSrc) {
-        loadedIdRef.current = track.id;
-        setProgress({ currentTime: 0, duration: track.durationSec ?? 0 });
-        // Cross-origin media (the Borjino share) is fetched in CORS mode so Web Audio may read it;
-        // the media host must send Access-Control-Allow-Origin for afrows.com.
-        audio.crossOrigin = isSameOrigin(track.src) ? null : 'anonymous';
-        audio.src = track.src;
+      const prepare = () => {
+        // Analyser: created on the first user tap (autoplay policy), and ONLY on desktop (`full` tier: wide screen +
+        // fine pointer). Routing the element through Web Audio ties playback to the AudioContext, which mobile browsers
+        // suspend when the screen locks or the tab is hidden, so the music stopped on lock. Phones/tablets keep a plain
+        // <audio> element (background + lock-screen playback; equalizers use the CSS beat).
+        if (!analysisRef.current && tier === 'full') {
+          analysisRef.current = createAnalysis(getAudios());
+          for (const element of getAudios()) applyVolume(element);
+        }
+        const ctx = analysisRef.current?.context;
+        if (ctx && ctx.state === 'suspended') void ctx.resume();
+        setWant(true);
+        setStarted(true);
+        setLoading(true);
+      };
+      /** Today's path: (re)load the track on `element` if needed and play it. */
+      const cold = (element: HTMLAudioElement) => {
+        if (loadedIdRef.current !== track.id || !element.currentSrc) {
+          loadedIdRef.current = track.id;
+          setProgress({ currentTime: 0, duration: track.durationSec ?? 0 });
+          // Cross-origin media (the Borjino share) is fetched in CORS mode so Web Audio may read it;
+          // the media host must send Access-Control-Allow-Origin for afrows.com.
+          element.crossOrigin = isSameOrigin(track.src) ? null : 'anonymous';
+          element.src = track.src;
+        }
+        prepare();
+        element.play().then(
+          () => setBlocked(false),
+          (err: unknown) => {
+            const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
+            if (name === 'AbortError') return; // superseded by a newer src / pause
+            setLoading(false);
+            setPlaying(false);
+            // Autoplay policy: stay paused, no error tone; the next tap on Play starts it.
+            if (name === 'NotAllowedError') setBlocked(true);
+            // Media / network failures also fire the element's `error` event, handled below.
+          },
+        );
+      };
+      // Warm next (spec 8A): the standby already holds this track. Swap elements instead of loading.
+      const warmId = warmIdRef.current;
+      const swap = canSwap({ warm: warmId, trackId: track.id, allowed: swapAllowedRef.current, supported: crossfadeSupported, auto: !user });
+      if (!swap) {
+        // Today's path, unchanged. A standby holding THIS track (an automatic start) is emptied; any other
+        // warm target is re-checked by considerWarm (resuming after a pause keeps the warmed next track).
+        if (warmId === track.id) clearWarm();
+        cold(audio);
+        return;
       }
-      // Analyser: created on the first user tap (autoplay policy), and ONLY on desktop (`full` tier: wide screen +
-      // fine pointer). Routing the element through Web Audio ties playback to the AudioContext, which mobile browsers
-      // suspend when the screen locks or the tab is hidden, so the music stopped on lock. Phones/tablets keep a plain
-      // <audio> element (background + lock-screen playback; equalizers use the CSS beat).
-      if (!analysisRef.current && tier === 'full') {
-        analysisRef.current = createAnalysis(getAudios());
-        for (const element of getAudios()) applyVolume(element);
-      }
-      const ctx = analysisRef.current?.context;
-      if (ctx && ctx.state === 'suspended') void ctx.resume();
-      setWant(true);
-      setStarted(true);
-      setLoading(true);
-      audio.play().then(
+      const standby = getStandby();
+      warmIdRef.current = null;
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
+      audio.preload = 'none';
+      audioRef.current = standby;
+      loadedIdRef.current = track.id;
+      setGain(standby, 1);
+      const known = Number.isFinite(standby.duration) && standby.duration > 0 ? standby.duration : 0;
+      if (known) setDurations((d) => (d[track.id] === known ? d : { ...d, [track.id]: known }));
+      setProgress({ currentTime: standby.currentTime || 0, duration: known || (track.durationSec ?? 0), buffered: bufferedAhead(standby) });
+      prepare();
+      standby.play().then(
         () => setBlocked(false),
         (err: unknown) => {
           const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
-          if (name === 'AbortError') return; // superseded by a newer src / pause
-          setLoading(false);
-          setPlaying(false);
-          // Autoplay policy: stay paused, no error tone; the next tap on Play starts it.
-          if (name === 'NotAllowedError') setBlocked(true);
-          // Media / network failures also fire the element's `error` event, handled below.
+          if (name === 'AbortError' || audioRef.current !== standby || loadedIdRef.current !== track.id) return;
+          // Refused: never swap again this session; swap back and run today's path on the original element.
+          swapAllowedRef.current = false;
+          standby.pause();
+          standby.removeAttribute('src');
+          standby.load();
+          standby.preload = 'none';
+          audioRef.current = audio;
+          loadedIdRef.current = null;
+          cold(audio);
         },
       );
     },
-    [applyVolume, endAdState, finishFade, getAudio, getAudios, setPicks, setWant, tier, updateCounters],
+    [applyVolume, clearWarm, crossfadeSupported, endAdState, finishFade, getAudio, getAudios, getStandby, setGain, setPicks, setWant, tier, updateCounters],
   );
 
   /** Play ad `index` of the running break; past the last one, continue with the music. */
@@ -732,7 +823,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const found = queueRef.current.findIndex((x) => x.id === brk.resumeId);
         const pos = found >= 0 ? found : Math.min(brk.resumePos, queueRef.current.length - 1);
         endAdState();
-        if (pos >= 0) startTrack(pos);
+        if (pos >= 0) startTrack(pos, false);
         else {
           setWant(false);
           setPlaying(false);
@@ -903,12 +994,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [buildQueue, commitQueue, setPicks],
   );
 
-  /** `manual`: user pressed Next (wraps at the end); automatic advance obeys repeat. */
+  /** `manual`: user pressed Next (wraps at the end); automatic advance obeys repeat. `user`: a listener's action. */
   const advance = useCallback(
-    (manual: boolean) => {
+    (manual: boolean, user = manual) => {
       if (!queueRef.current.length) return;
       const pos = materialise(peek(manual));
-      if (pos >= 0) startTrack(pos);
+      if (pos >= 0) startTrack(pos, user);
       else {
         setWant(false);
         setPlaying(false);
@@ -1092,8 +1183,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setPosition(pos);
       setProgress({ currentTime: 0, duration: track.durationSec ?? 0 });
       setGain(incoming, 0);
-      incoming.crossOrigin = isSameOrigin(track.src) ? null : 'anonymous';
-      incoming.src = track.src;
+      // Warm next: the spare element may already hold this track (keep its buffer); anything else is replaced.
+      const warmed = warmIdRef.current === track.id && Boolean(incoming.currentSrc);
+      warmIdRef.current = null;
+      if (!warmed) {
+        incoming.crossOrigin = isSameOrigin(track.src) ? null : 'anonymous';
+        incoming.src = track.src;
+      }
       const startedAt = performance.now();
       fade.timer = window.setInterval(() => {
         const k = Math.min(1, (performance.now() - startedAt) / (seconds * 1000));
@@ -1125,6 +1221,61 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [finishFade, getAudios, setGain, updateCounters],
   );
 
+  /** Load `track` on the standby element. Never `play()`. */
+  const startWarm = useCallback(
+    (track: Track) => {
+      const standby = getStandby();
+      standby.preload = (track.durationSec ?? 0) >= WARM_LONG_S || !crossfadeSupported ? 'metadata' : 'auto';
+      standby.crossOrigin = isSameOrigin(track.src) ? null : 'anonymous';
+      standby.src = track.src;
+      warmIdRef.current = track.id;
+      standby.load();
+    },
+    [crossfadeSupported, getStandby],
+  );
+
+  /**
+   * Warm next, spec 8A steps 1 to 4 (`warm.ts` `warmAction`). Called from the active element's
+   * `progress`, `timeupdate` and `playing` events and from one debounced timer. Never rAF, never
+   * visibility, never IntersectionObserver.
+   */
+  const considerWarm = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio || !queueRef.current.length) return;
+    const upcoming = peek(true);
+    const raw =
+      upcoming.kind === 'pick' || upcoming.kind === 'leave' ? upcoming.id : upcoming.kind === 'queue' ? queueRef.current[upcoming.position]?.id : undefined;
+    const target = raw && raw !== loadedIdRef.current ? raw : null;
+    if (warmSkipIdRef.current !== null && warmSkipIdRef.current !== target) warmSkipIdRef.current = null;
+    let buffer = { ahead: 0, full: false };
+    try {
+      buffer = bufferOf(audio.buffered, audio.currentTime, audio.duration);
+    } catch {
+      /* no buffered ranges yet */
+    }
+    const action = warmAction({
+      saveData: saveDataOn(),
+      ad: adBreakRef.current !== null,
+      fading: fadeRef.current !== null,
+      wantPlay: wantPlayRef.current,
+      target,
+      warm: warmIdRef.current,
+      skip: warmSkipIdRef.current,
+      buffer,
+    });
+    if (action === 'clear' || action === 'clear-start') clearWarm();
+    if ((action === 'start' || action === 'clear-start') && target) {
+      const track = libraryRef.current.tracks.find((x) => x.id === target) ?? queueRef.current.find((x) => x.id === target);
+      if (track) startWarm(track);
+    }
+  }, [clearWarm, peek, startWarm]);
+
+  // Warm next: queue, picks, skip / failed sets, repeat, shuffle or station changed: re-check once things settle.
+  useEffect(() => {
+    const timer = window.setTimeout(considerWarm, WARM_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [considerWarm, queue, position, picks, skipIds, failed, repeat, shuffle, stationId]);
+
   // Audio element events -> React state. Both elements are wired; only the ACTIVE one counts.
   useEffect(() => {
     const unbinds = getAudios().map((audio) => {
@@ -1149,6 +1300,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setLoading(false);
         setBlocked(false);
         errorStreakRef.current = 0;
+        considerWarm();
       };
       const onCanPlay = () => {
         if (active()) setLoading(false);
@@ -1168,6 +1320,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       const onProgress = () => {
         if (!active()) return;
         setProgress((p) => ({ ...p, buffered: bufferedAhead(audio) }));
+        considerWarm();
       };
       const onTime = () => {
         if (!active()) return;
@@ -1192,6 +1345,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           lastSave = now;
           saveResume();
         }
+        considerWarm();
         // Lock-screen scrubber, at most once per second.
         const session = typeof navigator !== 'undefined' ? navigator.mediaSession : undefined;
         if (session && 'setPositionState' in session && now - lastPosition >= 1000 && duration > 0) {
@@ -1261,10 +1415,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           return;
         }
         if (tryBreak(nextPos)) return;
-        startTrack(nextPos);
+        startTrack(nextPos, false);
       };
       const onError = () => {
-        if (!active()) return;
+        if (!active()) {
+          // The standby's warm load failed: drop it and do not retry this target (it is NOT marked failed).
+          const warmId = warmIdRef.current;
+          if (warmId && !fadeRef.current && audio.getAttribute('src')) {
+            clearWarm();
+            warmSkipIdRef.current = warmId;
+          }
+          return;
+        }
         if (adBreakRef.current) {
           // Fail-open: skip the broken ad, the music goes on.
           lastAdTime = -1;
@@ -1285,7 +1447,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           skipTimerRef.current = window.setTimeout(() => {
             skipTimerRef.current = 0;
             setIssue(null);
-            if (libraryRef.current.tracks.length > 1) advance(true);
+            if (libraryRef.current.tracks.length > 1) advance(true, false); // automatic: the listener did not press Next
             else setIssue('failed');
           }, SKIP_DELAY_MS);
         } else {
@@ -1313,7 +1475,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       };
     });
     return () => unbinds.forEach((unbind) => unbind());
-  }, [getAudios, advance, armAdWatch, clearAdWatch, finishFade, materialise, peek, saveResume, setWant, startCrossfade, startTrack, tryBreak, updateCounters]);
+  }, [getAudios, advance, armAdWatch, clearAdWatch, clearWarm, considerWarm, finishFade, materialise, peek, saveResume, setWant, startCrossfade, startTrack, tryBreak, updateCounters]);
 
   // Leaving the page: keep the exact stop point.
   useEffect(() => {
