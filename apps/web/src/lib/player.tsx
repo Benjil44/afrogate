@@ -286,8 +286,34 @@ function createAnalysis(audios: readonly HTMLAudioElement[]): Analysis | null {
   }
 }
 
-function writeLevels(root: HTMLElement, analysis: Analysis | null) {
+/**
+ * The light wall's three drives (spec v0.140 section 8): bass, mids, highs from the eight bands, each
+ * through a one-pole follower (attack 160 ms, release 450 ms; dt from the frame time, capped at 100 ms)
+ * and a slew limit of 0.9 per second, so one full swing takes at least about 1.1 s.
+ */
+const BG_ATTACK_MS = 160;
+const BG_RELEASE_MS = 450;
+const BG_SLEW_PER_S = 0.9;
+const BG_MAX_DT_MS = 100;
+const bgDrive = { lo: 0, mid: 0, hi: 0, at: 0 };
+
+function follow(current: number, target: number, dt: number): number {
+  const tau = target > current ? BG_ATTACK_MS : BG_RELEASE_MS;
+  const step = (target - current) * (1 - Math.exp(-dt / tau));
+  const limit = (BG_SLEW_PER_S * dt) / 1000;
+  return current + Math.max(-limit, Math.min(limit, step));
+}
+
+function mean(levels: readonly number[], from: number, to: number): number {
+  let acc = 0;
+  for (let i = from; i <= to; i++) acc += levels[i];
+  return acc / (to - from + 1);
+}
+
+/** `now`: the frame timestamp. `analysis` null writes zeros and resets the drives. */
+function writeLevels(root: HTMLElement, analysis: Analysis | null, now = 0) {
   let sum = 0;
+  const levels: number[] = [];
   for (let b = 0; b < BANDS; b++) {
     let level = 0;
     if (analysis) {
@@ -297,9 +323,25 @@ function writeLevels(root: HTMLElement, analysis: Analysis | null) {
       level = Math.min(1, Math.pow(acc / (BAND_EDGES[b + 1] - BAND_EDGES[b]) / 255, 1.6));
     }
     sum += level;
+    levels.push(level);
     root.style.setProperty(`--lv${b}`, level.toFixed(3));
   }
   root.style.setProperty('--level', (sum / BANDS).toFixed(3));
+  if (!analysis) {
+    bgDrive.lo = 0;
+    bgDrive.mid = 0;
+    bgDrive.hi = 0;
+    bgDrive.at = 0;
+  } else {
+    const dt = bgDrive.at ? Math.min(BG_MAX_DT_MS, Math.max(0, now - bgDrive.at)) : 0;
+    bgDrive.at = now;
+    bgDrive.lo = follow(bgDrive.lo, mean(levels, 0, 1), dt);
+    bgDrive.mid = follow(bgDrive.mid, mean(levels, 2, 4), dt);
+    bgDrive.hi = follow(bgDrive.hi, mean(levels, 5, 7), dt);
+  }
+  root.style.setProperty('--bg-lo', bgDrive.lo.toFixed(3));
+  root.style.setProperty('--bg-mid', bgDrive.mid.toFixed(3));
+  root.style.setProperty('--bg-hi', bgDrive.hi.toFixed(3));
 }
 
 /** Fisher–Yates copy; `firstId` (the current track) stays at the front. */
@@ -1403,7 +1445,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     document.documentElement.classList.toggle('is-playing', playing);
   }, [playing]);
 
-  // Analyser loop: one frame -> 8 CSS custom properties. Stops when paused, hidden or on `static`.
+  // Analyser loop: one frame -> 8 band levels + the light wall's 3 drives as CSS custom properties.
+  // Stops when paused, hidden or on `static`. Phones never get here (no analyser below `full`).
   useEffect(() => {
     const root = document.documentElement;
     const analysis = analysisRef.current;
@@ -1412,11 +1455,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       return;
     }
     let raf = 0;
-    const frame = () => {
+    const frame = (now: number) => {
       raf = 0;
       if (document.hidden) return;
       analysis.analyser.getByteFrequencyData(analysis.data);
-      writeLevels(root, analysis);
+      writeLevels(root, analysis, now);
       raf = requestAnimationFrame(frame);
     };
     const onVisibility = () => {

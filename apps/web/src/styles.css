@@ -208,39 +208,55 @@ html.motion-full.has-prop {
   transition: --station var(--dur-3) var(--ease-out);
 }
 
-/* ---- Living backdrop (components/backdrop.tsx): fixed layer behind the page, washed with the
-   current --station colour. Two drifting radial blobs + faint grain; pointer parallax on full. The
-   glass top bar (full only) samples it through backdrop-filter. Decorative, pointer-events: none. ---- */
+/* ---- The light wall (components/backdrop.tsx, spec v0.140 section 8, D-18): four edge-anchored pools
+   of the cover hue, opacity only. `full`: the opacity follows --bg-lo/mid/hi (smoothed by the player);
+   `lite`: drift + a slow cross-breathe while playing; `static` and Calm: a still picture at .55. The
+   centre column stays the darkest part of the page. Decorative, pointer-events: none. ---- */
 .backdrop {
   position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
   background: var(--background);
 }
-.backdrop-blob { position: absolute; inset: -12%; display: block; }
-.backdrop-blob-a {
-  background: radial-gradient(44% 44% at 28% 22%, color-mix(in oklch, var(--station, var(--primary)) 40%, transparent) 0%, transparent 70%);
+/* One set per track. Drift (`transform`) and pointer parallax (`translate`) move the set and compose;
+   the pools themselves only change opacity. */
+.bg-set {
+  position: absolute; inset: 0; display: block;
   translate: calc(var(--px) * var(--rtl-sign) * 20px) calc(var(--py) * 14px);
   transition: translate 600ms var(--ease-out);
 }
-.backdrop-blob-b {
-  background: radial-gradient(48% 48% at 76% 82%, color-mix(in oklch, var(--station, var(--secondary)) 26%, transparent) 0%, transparent 72%);
-  translate: calc(var(--px) * var(--rtl-sign) * 36px) calc(var(--py) * 24px);
-  transition: translate 600ms var(--ease-out);
+/* Painted once per track at half size, shown at 2x from its own corner, 10% outside the viewport. */
+.bg-pool {
+  position: absolute; display: block; width: 40vw; height: 40vh; scale: 2;
+  background: radial-gradient(closest-side, oklch(var(--pool-l) var(--pc) var(--ph) / 0.5), transparent);
+  opacity: 0.55; transition: opacity 600ms linear;
 }
-/* One key light from the top-left: the washes are never mirrored with the reading direction. */
+.bg-pool-tl { left: -10vw; top: -10vh; transform-origin: 0 0; }
+.bg-pool-tr { right: -10vw; top: -10vh; transform-origin: 100% 0; }
+.bg-pool-bl { left: -10vw; bottom: -10vh; transform-origin: 0 100%; }
+.bg-pool-br { right: -10vw; bottom: -10vh; transform-origin: 100% 100%; }
+/* One key light from the top-left: the wall is never mirrored with the reading direction. */
 .backdrop-grain {
   position: absolute; inset: 0; opacity: 0.045; mix-blend-mode: overlay; pointer-events: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   background-size: 160px 160px;
 }
-/* Slow drift (full/lite). `translate` carries the parallax; `transform` carries the drift — the two
-   compose without fighting, and both stay on the compositor. */
 @keyframes drift-a { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(3.5%, 2.5%, 0) scale(1.08); } }
-@keyframes drift-b { from { transform: translate3d(0,0,0) scale(1.06); } to { transform: translate3d(-3%, -2%, 0) scale(1); } }
-html.motion-full .backdrop-blob, html.motion-lite .backdrop-blob { will-change: transform; }
-html.motion-full .backdrop-blob-a, html.motion-lite .backdrop-blob-a { animation: drift-a 42s ease-in-out infinite alternate; }
-html.motion-full .backdrop-blob-b, html.motion-lite .backdrop-blob-b { animation: drift-b 54s ease-in-out infinite alternate; }
-/* Breathe faintly with the music (full tier, while the analyser is live). Subtle on purpose. */
-html.motion-full.is-live .backdrop-blob-b { opacity: calc(0.82 + var(--level) * 0.18); transition: opacity 0.12s linear; }
+@keyframes pool-breathe { from { opacity: 0.45; } to { opacity: 0.65; } }
+html.motion-full .bg-set, html.motion-lite .bg-set { will-change: transform; animation: drift-a 42s ease-in-out infinite alternate; }
+/* Track change: the incoming set fades in over the outgoing one (800 ms, the AmbientTint pattern). */
+html.motion-full .bg-set.is-in, html.motion-lite .bg-set.is-in { animation: drift-a 42s ease-in-out infinite alternate, amb-in var(--dur-3) var(--ease-out) both; }
+/* `full`, analyser live: bass drives the bottom pools, mids the top-left one, highs the top-right one. Max .80. */
+html.motion-full.is-live:not(.bg-calm):not(.wheel-open):not(.is-hidden) .bg-pool { transition: opacity 120ms linear; }
+html.motion-full.is-live:not(.bg-calm):not(.wheel-open):not(.is-hidden) .bg-pool-bl,
+html.motion-full.is-live:not(.bg-calm):not(.wheel-open):not(.is-hidden) .bg-pool-br { opacity: calc(0.35 + var(--bg-lo) * 0.45); }
+html.motion-full.is-live:not(.bg-calm):not(.wheel-open):not(.is-hidden) .bg-pool-tl { opacity: calc(0.35 + var(--bg-mid) * 0.45); }
+html.motion-full.is-live:not(.bg-calm):not(.wheel-open):not(.is-hidden) .bg-pool-tr { opacity: calc(0.35 + var(--bg-hi) * 0.45); }
+/* `lite`, playing: the two top pools breathe against each other (16 s), never to a beat. */
+html.motion-lite:not(.bg-calm) .backdrop.is-playing .bg-pool-tl { animation: pool-breathe 16s ease-in-out infinite alternate; }
+html.motion-lite:not(.bg-calm) .backdrop.is-playing .bg-pool-tr { animation: pool-breathe 16s ease-in-out infinite alternate-reverse; }
+/* Calm (any tier, WCAG 2.2.2): every pool at .55, nothing moves; a track change still cross-fades. */
+html.bg-calm .bg-set { animation: none; translate: none; will-change: auto; }
+html.bg-calm .bg-set.is-in { animation: amb-in var(--dur-3) var(--ease-out) both; }
+html.bg-calm .bg-pool { animation: none; opacity: 0.55; }
 
 /* ---- Track covers v2 (components/art.tsx, spec 10.3, D22): CSS only. Three axes keyed by series:
    hue (--h, ten slots), tone (t0 runs to near-black, t1 to the neighbouring hue --h2 at L 0.34) and
@@ -456,20 +472,20 @@ html.motion-static .cover-in,
 html.motion-static .np-text-in, html.motion-static .icon-swap, html.motion-static .like-pop,
 html.motion-static .toast { animation: none; }
 html.motion-static .eq-active .eq-bar { transform: scaleY(0.6); }
-/* Backdrop: a single still gradient on the static tier (no drift, no parallax lean). */
-html.motion-static .backdrop-blob { animation: none; transition: none; translate: none; }
+/* Backdrop: a single still picture on the static tier (no drift, no parallax lean, instant track change). */
+html.motion-static .bg-set, html.motion-static .bg-set.is-in, html.motion-static .bg-pool { animation: none; transition: none; translate: none; }
 
 /* Motion safety: freeze decorative animation for users who ask for less motion. This block is an
    allow-list — every new animated class above must be named here too, or it escapes it. */
 @media (prefers-reduced-motion: reduce) {
   .eq-active .eq-bar, .skeleton, .cover-in, .np-text-in, .icon-swap, .like-pop,
-  .backdrop-blob, .toast {
+  .bg-set, .bg-set.is-in, .bg-pool, .toast {
     animation: none !important;
   }
   html, .overlay-backdrop, .overlay-panel, .eq-bar, .tip,
-  .seek-glide, .seek-rail, .backdrop-blob,
+  .seek-glide, .seek-rail, .bg-set, .bg-pool,
   .seek-input::-webkit-slider-thumb, .seek-input::-moz-range-thumb { transition: none !important; }
-  .backdrop-blob { translate: none !important; }
+  .bg-set { translate: none !important; }
   .eq-active .eq-bar { transform: scaleY(0.6); }
 }
 
@@ -528,7 +544,8 @@ html.motion-static .backdrop-blob { animation: none; transition: none; translate
    the tab is hidden, the hero is off screen or the wheel is open. Visual only: audio never reads these. */
 html.is-hidden .play-arc, html.hero-off .play-arc, html.wheel-open .play-arc,
 html.is-hidden .eq-active .eq-bar,
-html.is-hidden .backdrop-blob, html.hero-off .backdrop-blob, html.wheel-open .backdrop-blob { animation-play-state: paused; }
+html.is-hidden .bg-set, html.hero-off .bg-set, html.wheel-open .bg-set,
+html.is-hidden .bg-pool, html.hero-off .bg-pool, html.wheel-open .bg-pool { animation-play-state: paused; }
 /* Static: a dashed ring, no rotation. */
 html.motion-static .play-arc { animation: none; opacity: 1; border: 2px dashed var(--accent); }
 html.motion-static .press { transition: none; }

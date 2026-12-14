@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Moon, Repeat, Repeat1, Shuffle, X } from 'lucide-react';
+import { useCalmBackground } from '@/components/backdrop';
 import { Overlay } from '@/components/overlay';
 import { IconButton } from '@/components/transport';
 import { NUMBER_LOCALE, fill, useLang, type Dict, type Lang } from '@/i18n';
 import { CROSSFADE_OPTIONS, SLEEP_OPTIONS, usePlayer, type Crossfade, type SleepMode, type SleepState } from '@/lib/player';
 import { cn } from '@/lib/utils';
+import { useMotionTier } from '@/motion/provider';
 
 /**
  * Sleep timer (15 / 30 / 60 min, end of track; this session only) and crossfade (off / 3 s / 6 s;
@@ -14,6 +16,9 @@ import { cn } from '@/lib/utils';
  * v0.139: under 1024px the dialog also holds Shuffle and Repeat (spec 3.4: on phones they are
  * demoted here and to the S / R keys; from 1024px they sit in the hero's action row), and it says
  * once that suggestions are worked out on this device (`upnext.localNote`).
+ *
+ * v0.140: Background (Animated / Calm) after the sleep timer: the light wall's Calm switch, stored on
+ * this device only (`afrows.bgCalm`). Hidden on `static`, where the background is already still.
  */
 /** `Date.now()`, refreshed every 15 s while `enabled` (the sleep-timer countdown text). */
 export function useMinuteTick(enabled: boolean): number {
@@ -72,6 +77,8 @@ export function PlaybackSettingsButton({ size, className }: { size?: 'sm' | 'md'
   const { t, lang } = useLang();
   const { sleep, setSleep, crossfade, setCrossfade, crossfadeSupported, shuffle, toggleShuffle, repeat, cycleRepeat, queue } = usePlayer();
   const [open, setOpen] = useState(false);
+  const [calm, setCalm] = useCalmBackground();
+  const tier = useMotionTier();
   const active = sleep.mode !== 'off';
   const now = useMinuteTick(active);
   const summary = sleepSummary(sleep, now, lang, t);
@@ -117,6 +124,20 @@ export function PlaybackSettingsButton({ size, className }: { size?: 'sm' | 'md'
               {summary}
             </p>
           </fieldset>
+          {tier !== 'static' && (
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-sm font-extrabold">{t.player.background}</legend>
+              <div className="flex flex-wrap gap-2">
+                <Pill name="afrows-background" checked={!calm} onChange={() => setCalm(false)}>
+                  {t.player.bgAnimated}
+                </Pill>
+                <Pill name="afrows-background" checked={calm} onChange={() => setCalm(true)}>
+                  {t.player.bgCalm}
+                </Pill>
+              </div>
+              <p className="text-sm text-[var(--muted-foreground)]">{t.player.settingsNote}</p>
+            </fieldset>
+          )}
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-sm font-extrabold">{t.player.crossfade}</legend>
             <div className="flex flex-wrap gap-2">
