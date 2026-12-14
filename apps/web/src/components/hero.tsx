@@ -168,11 +168,14 @@ export function Hero() {
     <section id={HERO_ID} tabIndex={-1} aria-label={t.player.playerRegion} aria-busy={status === 'loading' || undefined} className="hero amb" style={{ '--amb-h': hue } as CSSProperties}>
       <AmbientTint id={hasTrack ? track.id : 'none'} hue={hue} />
 
-      <div className={cn('hero-stage', wheel.plain && 'is-plain')}>
+      <div className={cn('hero-stage', wheel.plain && 'is-plain', wheel.phase === 'closing' && wheel.handback && 'is-handback')}>
         <span className={cn('hero-corner hero-corner-start', under && 'is-under-wheel')} inert={under}>
           <ShareButton track={track} className="tip-down tip-start" />
         </span>
-        <span className="hero-corner hero-corner-end">{under ? <WheelClose wheel={wheel} /> : <PlaybackSettingsButton className="tip-down tip-end" />}</span>
+        {/* D-12: while the wheel is open, Close takes this corner (a chip at the window's bottom end corner under 768px). */}
+        <span className={cn('hero-corner hero-corner-end', under && 'is-wheel-close')}>
+          {under ? <WheelClose wheel={wheel} /> : <PlaybackSettingsButton className="tip-down tip-end" />}
+        </span>
         <Disc id={HERO_STAGE_ID} track={track} state={discState} covered={under} onPress={hasTrack && !under ? () => pressPlay(player) : undefined} />
         {wheel.mounted && <WheelLayer wheel={wheel} />}
       </div>

@@ -907,8 +907,6 @@ html.motion-static .upnext-row:active { scale: none; }
   --R: var(--wheel);
   position: relative; flex: none; width: var(--wheel); height: var(--wheel);
   border-radius: 28px; overflow: hidden; overflow: clip;
-  background: var(--dial-well);
-  box-shadow: inset 0 0 0 1px var(--hair), inset 0 1px 0 var(--glass-highlight);
   container: dial / inline-size;
   transform-origin: 50% calc(var(--disc) / 2);
   user-select: none; -webkit-tap-highlight-color: transparent; touch-action: auto;
@@ -1081,44 +1079,77 @@ html.is-hidden .wheel-ping, html.is-hidden .wheel-fly { animation: none; }
 .wheel-plate.is-failed .wheel-card-row { color: var(--accent); }
 .wheel-plate-meta { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-meta); font-weight: 500; line-height: 20px; color: var(--muted-foreground); }
 
-/* Disc to wheel / wheel to disc (section 7). `full`: scale + opacity; `lite` (and `full` while audio
-   is loading, `.is-plain`): opacity only; `static`: a swap. Both start together. */
-@keyframes wheel-in { from { opacity: 0; scale: 0.84; } to { opacity: 1; scale: 1; } }
-@keyframes wheel-out { from { opacity: 1; scale: 1; } to { opacity: 0; scale: 0.86; } }
+/* Disc to Dial / Dial to disc (spec section 7 rows 1, 2, 12 to 15). `full`: camera moves; `lite` and
+   `plain` (full while audio loads): the same moves at the lite times; `static`: a swap. The well and
+   its edge fades sit on `.wheel-stage::before` / `.wheel-fades` so the hand-back can fade them without
+   fading the flying cover. */
 @keyframes wheel-fade-out { from { opacity: 1; } to { opacity: 0; } }
-@keyframes disc-cover { from { opacity: 1; scale: 1; } to { opacity: 0; scale: 0.84; } }
+@keyframes disc-cover { from { opacity: 1; scale: 1; } to { opacity: 0; scale: 1.5; } }
 @keyframes disc-return { from { opacity: 0; scale: 0.9; } to { opacity: 1; scale: 1; } }
+@keyframes dial-open { from { transform: translate(54%, var(--dial-dy)) scale(0.4); } to { transform: none; } }
+@keyframes dial-back { from { transform: none; opacity: 1; } to { transform: translate(54%, var(--dial-dy)) scale(0.4); opacity: 0; } }
+@keyframes dial-fly {
+  0%   { transform: none; opacity: 1; }
+  70%  { opacity: 1; }
+  100% { transform: translate(calc((50 - var(--fx)) * var(--wheel) / 100), calc((50 - var(--fy)) * var(--wheel) / 100 + var(--dial-dy))) scale(2.8); opacity: 0; }
+}
+.hero-stage.is-plain { --cam-dur: 200ms; --back-dur: 200ms; }
 .disc-stage.is-covered { opacity: 0; pointer-events: none; }
-html.motion-full .wheel-stage { animation: wheel-in var(--dur-2) var(--ease-out) both; }
-html.motion-full .wheel-layer.is-closing .wheel-stage { animation: wheel-out var(--dur-1) var(--ease-in) both; }
 html.motion-full .disc-stage.is-covered { animation: disc-cover var(--dur-1) var(--ease-in) both; }
 html.motion-full .disc-stage.is-returning { animation: disc-return var(--dur-2) var(--ease-out) both; }
-html.motion-lite .wheel-stage, html.motion-full .hero-stage.is-plain .wheel-stage,
+html.motion-full .hero-stage.is-handback .disc-stage.is-returning { animation-delay: 80ms; }
+/* Open: the stage fades in while the camera travels from the record into the close-up. */
+html.motion-full .wheel-stage, html.motion-lite .wheel-stage { animation: amb-in var(--cam-dur) var(--ease-out) both; }
+html.motion-full .wheel-cam, html.motion-lite .wheel-cam { animation: dial-open var(--cam-dur) var(--ease-out) both; }
 html.motion-full .wheel-plate, html.motion-lite .wheel-plate,
 html.motion-lite .disc-stage.is-returning, html.motion-full .hero-stage.is-plain .disc-stage.is-returning { animation: amb-in var(--dur-2) var(--ease-out) both; }
-html.motion-lite .wheel-layer.is-closing .wheel-stage, html.motion-full .hero-stage.is-plain .wheel-layer.is-closing .wheel-stage,
-html.motion-full .wheel-layer.is-closing .wheel-plate, html.motion-lite .wheel-layer.is-closing .wheel-plate,
 html.motion-lite .disc-stage.is-covered, html.motion-full .hero-stage.is-plain .disc-stage.is-covered { animation: wheel-fade-out var(--dur-1) var(--ease-in) both; }
-/* Redraw: the new face fades in 140 ms. Plate text: 280 ms. Opacity only. */
+/* Cancel (Close or Esc in idle or mid-spin, ad, language change): a 140 ms fade of everything. */
+html.motion-full .wheel-layer.is-closing:not(.is-handback) .wheel-stage, html.motion-lite .wheel-layer.is-closing:not(.is-handback) .wheel-stage,
+html.motion-full .wheel-layer.is-closing .wheel-plate, html.motion-lite .wheel-layer.is-closing .wheel-plate { animation: wheel-fade-out var(--dur-1) var(--ease-in) both; }
+/* Hand-back after a result: the camera pulls back into the record, the well fades, the cover flies to the label. */
+.wheel-stage::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: var(--dial-well); box-shadow: inset 0 0 0 1px var(--hair), inset 0 1px 0 var(--glass-highlight);
+}
+html.motion-full .wheel-layer.is-handback .wheel-cam, html.motion-lite .wheel-layer.is-handback .wheel-cam { animation: dial-back var(--back-dur) var(--ease-in) both; }
+html.motion-full .wheel-layer.is-handback .wheel-stage::before, html.motion-lite .wheel-layer.is-handback .wheel-stage::before,
+html.motion-full .wheel-layer.is-handback .wheel-fades, html.motion-lite .wheel-layer.is-handback .wheel-fades,
+html.motion-full .wheel-layer.is-handback .wheel-ping, html.motion-lite .wheel-layer.is-handback .wheel-ping { animation: wheel-fade-out var(--back-dur) var(--ease-in) both; }
+html.motion-full .wheel-layer.is-handback .wheel-fly { animation: dial-fly var(--back-dur) var(--ease-out) both; }
+/* Redraw / respin: the new face fades in 140 ms. Plate text: 280 ms. Opacity only. */
 html.motion-full .wheel-face, html.motion-lite .wheel-face { animation: amb-in var(--dur-1) var(--ease-in) both; }
 html.motion-full .wheel-plate-line, html.motion-lite .wheel-plate-line { animation: amb-in var(--dur-2) var(--ease-out) both; }
-/* Low power on `lite`: the backdrop drift pauses while the wheel spins, so the wheel is the only moving layer. */
-html.motion-lite.wheel-spinning .backdrop-blob { animation-play-state: paused; }
+/* Low power on `lite`: the backdrop holds still while the wheel spins, so the wheel is the only moving layer. */
+html.motion-lite.wheel-spinning .bg-set { animation-play-state: paused; }
 
-/* ---- v0.139 wheel: static tier and reduced motion (both lists). The rotation is listed; the
-   140 ms opacity fades of `.wheel.is-swapping` are not (D28). Landing never depends on either (D13). ---- */
-html.motion-static .random-btn, html.motion-static .wheel-win, html.motion-static .wheel-spot, html.motion-static .wheel-cam { transition: none; }
+/* D-12: under 768px Close is a 44px chip 8px inside the window's bottom end corner (thumb reach).
+   One element, DOM order unchanged; from 768px it stays in the stage's top end corner. */
+@media (max-width: 767.98px) {
+  .hero-corner-end.is-wheel-close {
+    top: calc(var(--wheel) - 52px); inset-inline-end: calc((100% - var(--wheel)) / 2 + 8px); z-index: 2;
+  }
+  .hero-corner-end.is-wheel-close > button {
+    width: 44px; height: 44px; border-radius: 50%; color: var(--foreground);
+    background: var(--dial-well); box-shadow: inset 0 0 0 1px var(--hair);
+  }
+}
+
+/* ---- v0.140 wheel: static tier and reduced motion (both lists). `wheel-swap` stays exempt (D28).
+   Landing never depends on any of these (D13). ---- */
+html.motion-static .wheel-stage.is-spinning .wheel, html.motion-static .random-btn, html.motion-static .wheel-win,
+html.motion-static .wheel-spot, html.motion-static .wheel-cam { transition: none; }
+html.motion-static .random-btn:active { scale: none; }
 html.motion-static .wheel-stage.is-spinning .wheel, html.motion-static .wheel-stage.is-spinning .wheel-shot,
 html.motion-static .wheel-stage.is-spinning .wheel-fades, html.motion-static .wheel-fly { animation: none; }
 html.motion-static .wheel-ping { display: none; }
-html.motion-static .random-btn:active { scale: none; }
 @media (prefers-reduced-motion: reduce) {
-  .wheel-stage, .wheel-plate, .wheel-face, .wheel-plate-line, .wheel-card-row, .wheel-card-title,
+  .wheel-stage, .wheel-stage::before, .wheel-cam, .wheel-plate, .wheel-face, .wheel-plate-line, .wheel-card-row, .wheel-card-title,
   .wheel-stage.is-spinning .wheel, .wheel-stage.is-spinning .wheel-shot, .wheel-stage.is-spinning .wheel-fades,
-  .wheel-ping, .wheel-fly, .disc-stage.is-covered, .disc-stage.is-returning { animation: none !important; }
+  .wheel-ping, .wheel-fly, .wheel-fades, .disc-stage.is-covered, .disc-stage.is-returning { animation: none !important; }
   .random-btn, .wheel-win, .wheel-spot, .wheel-cam, .wheel-pointer { transition: none !important; }
-  .wheel-ping { display: none; }
   .random-btn:active { scale: none !important; }
+  .wheel-ping { display: none; }
 }
 
 /* ==== v0.139 sections under Up next: genres, DJ mixes, lists (spec 5.7, 10.1) ==== */

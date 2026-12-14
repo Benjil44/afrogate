@@ -139,6 +139,30 @@ test.describe('open and spinning wheel adds no horizontal overflow (W10)', () =>
   }
 });
 
+test.describe('wheel Close on a phone (W5)', () => {
+  test('fa @ 360x640: a 44px chip in the lower half of the window, inside the stage', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    const app = await open(page, { lang: 'fa' });
+    await app.random.click();
+    await expect(page.locator('.wheel-stage')).toBeVisible();
+    const close = page.locator('.hero-corner-end.is-wheel-close button');
+    await expect(close).toBeVisible();
+    await page.waitForTimeout(400); // past the open move
+    const b = await close.boundingBox();
+    const stage = await page.locator('.wheel-stage').boundingBox();
+    expect(b && stage).toBeTruthy();
+    expect(b!.width).toBeGreaterThanOrEqual(44);
+    expect(b!.height).toBeGreaterThanOrEqual(44);
+    expect((b!.y + b!.height / 2) / 640).toBeGreaterThanOrEqual(0.4);
+    expect(b!.x).toBeGreaterThanOrEqual(stage!.x - 0.5);
+    expect(b!.y).toBeGreaterThanOrEqual(stage!.y - 0.5);
+    expect(b!.x + b!.width).toBeLessThanOrEqual(stage!.x + stage!.width + 0.5);
+    expect(b!.y + b!.height).toBeLessThanOrEqual(stage!.y + stage!.height + 0.5);
+    await close.click();
+    await expect(page.locator('.wheel-stage')).toHaveCount(0);
+  });
+});
+
 test.describe('dock (criterion 7)', () => {
   test('absent while the hero transport is on screen, present after scrolling past it, present on sub-routes', async ({ page }) => {
     const app = await open(page, { lang: 'en' });
