@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Dices, X } from 'lucide-react';
+import { TrackArt } from '@/components/art';
 import { Equalizer } from '@/components/equalizer';
 import { useToast } from '@/components/toast';
 import { trackMeta } from '@/components/up-next';
@@ -639,10 +640,33 @@ function sectorPath(s: number): string {
   return `M${at(inner, -half)} L${at(outer, -half)} A${outer} ${outer} 0 0 1 ${at(outer, half)} L${at(inner, half)} A${inner} ${inner} 0 0 0 ${at(inner, -half)} Z`;
 }
 
-/** The wheel and its plate, laid over the hero's disc, title, status and seek slots (v0.139 pie; the Dial replaces it in v0.140 step 3). */
+/**
+ * The Dial (spec v0.140 D-1, sections 3, 4, 5): one big record platter, 2S wide with its centre just
+ * left of the stage window, so the window shows a close-up of the sectors near the stylus (3 o'clock).
+ * Labels lie on their spokes and read hub-outwards, upright at the stylus; nothing is inverted.
+ *
+ *   .wheel-stage        the window (S x S, radius 28px, clipped); `is-idle | is-spinning | is-result`
+ *     .wheel-cam        open / hand-back camera (transform, opacity)
+ *       .wheel-shot     the two-shot camera during a spin: pulls back to show the whole circle
+ *         .wheel        THE rotating layer (`role="img"`, `dir="ltr"`: never mirrored); inline rotation
+ *           .wheel-face   keyed by draw: per sector a divider, a peg, a cover-hue halo, the label, a medallion
+ *           .wheel-hub    pointer-only second Spin target (idle only)
+ *         .wheel-sheen .wheel-rimlight .wheel-spot .wheel-win .wheel-pointer (the stylus)   static
+ *     .wheel-fades      top and bottom 24% of the window
+ *     .wheel-ping / .wheel-fly   the landing (result only; the fly on `full` only)
+ *   .wheel-plate        idle: what plays now + the count; result: the card (D-7)
+ *
+ * Geometry (lib/wheel.ts): at rotation 0 sector i spans [i*s, (i+1)*s) clockwise from the stylus
+ * and its label lies on the spoke at (i + 0.5)*s, so the winner rests horizontal beside the stylus.
+ * `data-win-index` is rendered only after landing, so the DOM reveals nothing before the result.
+ *
+ * No drag, no flick, no pointer-move handlers, `touch-action: auto`: a vertical drag that starts on
+ * the wheel scrolls the page. The names are also a visually hidden ordered list (never announced).
+ */
 export function WheelLayer({ wheel }: { wheel: WheelController }) {
   const { t, lang } = useLang();
   const { library, track, station, playing, ad, status, durations } = usePlayer();
+  const tier = useMotionTier();
   const { shown, phase, spin } = wheel;
   const byId = useMemo(() => new Map<string, Track>(library.tracks.map((item) => [item.id, item])), [library.tracks]);
   if (!shown) return null;
@@ -651,11 +675,6 @@ export function WheelLayer({ wheel }: { wheel: WheelController }) {
   const count = ids.length;
   const s = 360 / count;
   const items = ids.map((id) => byId.get(id)).filter((item): item is Track => Boolean(item));
-
-  // Alternating tones; with an odd count the last sector takes a third tone so no two neighbours match.
-  const tone = (i: number) => (count % 2 === 1 && i === count - 1 ? 'var(--wheel-c)' : i % 2 ? 'var(--wheel-b)' : 'var(--wheel-a)');
-  const sectorStops = ids.map((_, i) => `${tone(i)} ${(i * s).toFixed(3)}deg ${((i + 1) * s).toFixed(3)}deg`).join(', ');
-  const rimStops = items.map((item, i) => `oklch(0.57 0.13 ${coverHue(item)}) ${(i * s).toFixed(3)}deg ${((i + 1) * s).toFixed(3)}deg`).join(', ');
 
   const shownN = formatNumber(count, lang);
   const total = formatNumber(shown.total, lang);
@@ -724,45 +743,93 @@ export function WheelLayer({ wheel }: { wheel: WheelController }) {
     );
   }
 
-  const wheelStyle: CSSProperties = { transform: `rotate(${wheel.angle.toFixed(3)}deg)` };
+  // The winner's spoke rests `jitter` of a sector from the stylus: the spot, outline and fly follow it.
+  const rest = -shown.draw.jitter * s;
+  const restRad = (rest * Math.PI) / 180;
+  const stageStyle = {
+    '--fx': (-4 + 83 * Math.cos(restRad)).toFixed(2),
+    '--fy': (50 + 83 * Math.sin(restRad)).toFixed(2),
+  } as CSSProperties & Record<string, string>;
   if (spin && !spin.swap) {
-    wheelStyle.transitionDuration = `${spin.dur}ms`;
-    if (spin.delay) wheelStyle.transitionDelay = `${spin.delay}ms`;
+    stageStyle['--from'] = `${spin.from.toFixed(3)}deg`;
+    stageStyle['--to'] = `${spin.to.toFixed(3)}deg`;
+    stageStyle['--wheel-dur'] = `${spin.dur}ms`;
+    stageStyle['--spin-delay'] = `${spin.delay}ms`;
   }
+  const spinning = Boolean(spin && !spin.swap);
+  const landedOn = result && outcome !== 'failed';
 
   return (
-    <div ref={wheel.layerRef} className={cn('wheel-layer', phase === 'closing' && 'is-closing')}>
-      <div className="wheel-stage">
-        <span aria-hidden="true" className="wheel-shadow" />
-        {/* dir="ltr": the wheel, its pointer and its rotation never mirror (8.5). */}
-        <div
-          role="img"
-          aria-label={fill(t.wheel.imgLabel, { n: shownN, total })}
-          dir="ltr"
-          className={cn('wheel', spin && (spin.swap ? 'is-swapping' : 'is-spinning'))}
-          style={wheelStyle}
-        >
-          <div key={shown.seq} className="wheel-face">
-            <span className="wheel-sectors" style={{ background: `conic-gradient(from 90deg, ${sectorStops})` }} />
-            <span className="wheel-rim" style={{ background: `conic-gradient(from 90deg, ${rimStops})` }} />
-            {items.map((item, i) => (
-              <span key={item.id} dir="auto" className="wheel-label" style={{ '--spoke': `${((i + 0.5) * s).toFixed(3)}deg` } as CSSProperties}>
-                <bdi>{displayTitle(item.title)}</bdi>
-              </span>
-            ))}
+    <div ref={wheel.layerRef} className={cn('wheel-layer', phase === 'closing' && 'is-closing', phase === 'closing' && wheel.handback && 'is-handback')}>
+      <div
+        className={cn(
+          'wheel-stage',
+          phase === 'idle' && !spinning && 'is-idle',
+          spinning && 'is-spinning',
+          result && 'is-result',
+          result && outcome === 'cued' && 'is-cued',
+          result && outcome === 'failed' && 'is-failed',
+        )}
+        style={stageStyle}
+      >
+        <div className={cn('wheel-cam', wheel.fading && 'is-fading')}>
+          <div className="wheel-shot">
+            {/* dir="ltr": the wheel, its stylus and its rotation never mirror (8.5). */}
+            <div
+              role="img"
+              aria-label={fill(t.wheel.imgLabel, { n: shownN, total })}
+              dir="ltr"
+              className={cn('wheel wheel-big', spin?.swap && 'is-swapping')}
+              style={{ transform: `rotate(${wheel.angle.toFixed(3)}deg)` }}
+            >
+              <div key={shown.seq} className="wheel-face">
+                {items.map((item, i) => (
+                  <span
+                    key={item.id}
+                    className="wheel-seg"
+                    style={{ '--spoke': `${((i + 0.5) * s).toFixed(3)}deg`, '--half': `${(s / 2).toFixed(3)}deg`, '--h': coverHue(item) } as CSSProperties}
+                  >
+                    <i className="wheel-div" />
+                    <b className="wheel-peg" />
+                    <span className="wheel-halo" />
+                    <span dir="auto" className="wheel-label">
+                      <span>
+                        <bdi>{displayTitle(item.title)}</bdi>
+                      </span>
+                    </span>
+                    <span className="wheel-med">
+                      <TrackArt track={item} variant="label" className="h-full w-full" />
+                    </span>
+                  </span>
+                ))}
+              </div>
+              <span
+                aria-hidden="true"
+                tabIndex={-1}
+                className="wheel-hub"
+                onClick={(e) => wheel.spinNow((e.nativeEvent as PointerEvent).pointerType === 'touch')}
+              />
+            </div>
+            <span aria-hidden="true" className="wheel-big wheel-sheen" />
+            <span aria-hidden="true" className="wheel-big wheel-rimlight" />
+            <span
+              aria-hidden="true"
+              className="wheel-big wheel-spot"
+              style={{ background: `conic-gradient(from ${(90 + s / 2).toFixed(3)}deg, rgb(0 0 0 / 0.62) 0 ${(360 - s).toFixed(3)}deg, transparent ${(360 - s).toFixed(3)}deg 360deg)`, rotate: `${rest.toFixed(3)}deg` }}
+            />
+            <svg aria-hidden="true" viewBox="-100 -100 200 200" className="wheel-big wheel-win" data-win-index={result ? shown.draw.winnerIndex : undefined}>
+              <path d={sectorPath(s)} transform={`rotate(${rest.toFixed(3)})`} />
+            </svg>
+            <span aria-hidden="true" className="wheel-pointer" />
           </div>
-          <span
-            aria-hidden="true"
-            tabIndex={-1}
-            className="wheel-hub"
-            onClick={(e) => wheel.spinNow((e.nativeEvent as PointerEvent).pointerType === 'touch')}
-          />
         </div>
-        <svg aria-hidden="true" viewBox="-100 -100 200 200" className={cn('wheel-win', result && outcome !== 'failed' && 'is-on')} data-win-index={result ? shown.draw.winnerIndex : undefined}>
-          {/* The winner's spoke rests `jitter` of a sector away from the pointer: the outline follows it. */}
-          <path d={sectorPath(s)} transform={`rotate(${(-shown.draw.jitter * s).toFixed(3)})`} />
-        </svg>
-        <span aria-hidden="true" className="wheel-pointer" />
+        <span aria-hidden="true" className="wheel-fades" />
+        {landedOn && outcome === 'played' && <span aria-hidden="true" className="wheel-ping" />}
+        {landedOn && winner && tier === 'full' && (
+          <span aria-hidden="true" className="wheel-fly">
+            <TrackArt track={winner} variant="label" className="h-full w-full" />
+          </span>
+        )}
       </div>
 
       {/* The same names for assistive tech, in sector order, never auto-announced. */}

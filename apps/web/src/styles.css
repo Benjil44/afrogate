@@ -83,10 +83,25 @@
   --amb-tint: oklch(0.30 0.07 var(--amb-h));
   --amb-glow: oklch(0.62 0.14 var(--amb-h));
   --amb-edge: oklch(0.74 0.10 var(--amb-h));
-  --wheel-a: oklch(0.20 0.03 var(--amb-h));
-  --wheel-b: oklch(0.25 0.04 var(--amb-h));
-  /* Third sector tone, only for a wheel with an odd number of sectors (foreground text about 11:1). */
-  --wheel-c: oklch(0.31 0.05 var(--amb-h));
+  /* v0.140 Dial (spec section 5): window, vinyl, rim; label radius / length as fractions of R. */
+  --dial-well: oklch(0.11 0.025 var(--amb-h));
+  --dial-vinyl-hi: oklch(0.23 0.045 var(--amb-h));
+  --dial-vinyl: oklch(0.18 0.035 var(--amb-h));
+  --dial-vinyl-lo: oklch(0.13 0.025 var(--amb-h));
+  --dial-rim: oklch(0.30 0.04 var(--amb-h));
+  --dial-in: 0.27;
+  --dial-len: 0.49;
+  --dial-label: 0.9375rem;
+  --dial-dy: calc((var(--disc) - var(--wheel)) / 2);
+  --ease-spin: cubic-bezier(0.14, 0, 0.1, 1);
+  --ease-pop: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-cam: cubic-bezier(0.45, 0, 0.2, 1);
+  --cam-dur: 200ms;
+  --back-dur: 200ms;
+  /* Light wall (spec 8): band drives written by the analyser loop on `full`; the pools' colour. */
+  --bg-lo: 0; --bg-mid: 0; --bg-hi: 0;
+  --pool-l: 0.42;
+  --pool-c: 0.14;
   --cover-l: 0.52;
   --cover-c: 0.13;
   /* Record motion. --disc-turn, --disc-coast and --disc-coast-angle must change together:
@@ -102,7 +117,7 @@
   --hold: 1800ms;
 }
 html[dir="rtl"] { --rtl-sign: -1; --lh-hero: 1.5; --lh-sub: 1.7; }
-html.motion-full { --wheel-dur: 3200ms; }
+html.motion-full { --wheel-dur: 3200ms; --cam-dur: 240ms; --back-dur: 320ms; }
 html.motion-static { --hold: 2000ms; }
 @supports (height: 100dvh) { :root { --vh100: 100dvh; } }
 @media (max-height: 699px) {
@@ -124,9 +139,11 @@ html.motion-static { --hold: 2000ms; }
   --amb-tint: oklch(0.30 0.07 var(--amb-h));
   --amb-glow: oklch(0.62 0.14 var(--amb-h));
   --amb-edge: oklch(0.74 0.10 var(--amb-h));
-  --wheel-a: oklch(0.20 0.03 var(--amb-h));
-  --wheel-b: oklch(0.25 0.04 var(--amb-h));
-  --wheel-c: oklch(0.31 0.05 var(--amb-h));
+  --dial-well: oklch(0.11 0.025 var(--amb-h));
+  --dial-vinyl-hi: oklch(0.23 0.045 var(--amb-h));
+  --dial-vinyl: oklch(0.18 0.035 var(--amb-h));
+  --dial-vinyl-lo: oklch(0.13 0.025 var(--amb-h));
+  --dial-rim: oklch(0.30 0.04 var(--amb-h));
 }
 
 /* Expose the dark tokens as Tailwind color utilities (text-primary, bg-background,
@@ -855,13 +872,13 @@ html.motion-static .upnext-row:active { scale: none; }
   .upnext-row:active { scale: none !important; }
 }
 
-/* ==== v0.139 wheel (spec 5.6, D10 to D16, section 7 "Wheel construction") ==== */
+/* ==== v0.140 wheel: the Dial (spec v0.140 D-1, D-2, sections 3 to 5; v0.139 D10 to D16) ==== */
 /* A hero slot under the open wheel keeps its box and is hidden (with `inert` in the markup). */
 .is-under-wheel { visibility: hidden; }
 .hero-seek-slot { display: flex; width: 100%; }
 
-/* Random / Spin: ONE element, 148 x 48px in every state. Quiet pill; as Spin a filled --foreground
-   pill with --background text. The brand gradient stays on PLAY only (D23). */
+/* Random / Spin: ONE element, 148 x 48px in every state. Quiet pill; as Spin / Spin again a filled
+   --foreground pill with --background text. The brand gradient stays on PLAY only (D23). */
 .random-btn {
   position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none;
   width: 148px; height: 48px; padding-inline: 12px; border-radius: 999px;
@@ -875,8 +892,6 @@ html.motion-static .upnext-row:active { scale: none; }
 .random-btn.is-spin { border-color: transparent; background-color: var(--foreground); color: var(--background); }
 .random-btn.is-spin:not(.is-off):hover { background-color: color-mix(in oklch, var(--foreground) 88%, var(--background)); }
 .random-btn.is-off, .random-btn:disabled { opacity: var(--opacity-disabled); cursor: default; }
-/* Measures --wheel when the wheel opens (D11). Fixed and zero-height: it can never cause overflow. */
-.wheel-probe { position: fixed; top: 0; left: 0; width: var(--wheel); height: 0; visibility: hidden; pointer-events: none; }
 
 /* The layer covers the disc, title, status and seek slots exactly: stage + gap + title + (4 + 20) + 44. */
 .wheel-layer {
@@ -886,47 +901,117 @@ html.motion-static .upnext-row:active { scale: none; }
   touch-action: auto;
 }
 .wheel-layer.is-closing { pointer-events: none; }
-/* Opens and closes around the disc's centre. Physical coordinates throughout: never mirrored (D12). */
+/* The window: S x S, radius 28px, clipped. Physical coordinates throughout: never mirrored (D12).
+   Label geometry follows the window's own width (container query), not the viewport. */
 .wheel-stage {
+  --R: var(--wheel);
   position: relative; flex: none; width: var(--wheel); height: var(--wheel);
+  border-radius: 28px; overflow: hidden; overflow: clip;
+  background: var(--dial-well);
+  box-shadow: inset 0 0 0 1px var(--hair), inset 0 1px 0 var(--glass-highlight);
+  container: dial / inline-size;
   transform-origin: 50% calc(var(--disc) / 2);
-  user-select: none; -webkit-tap-highlight-color: transparent;
+  user-select: none; -webkit-tap-highlight-color: transparent; touch-action: auto;
 }
-.wheel-stage > * { position: absolute; }
-.wheel-shadow { inset: auto 6% -4% 6%; height: 14%; background: radial-gradient(closest-side, rgb(0 0 0 / 0.6), transparent); pointer-events: none; }
-/* The ONE rotating layer: rasterised once, then only rotated (the angle is an inline transform). */
-.wheel { inset: 0; border-radius: 50%; }
-.wheel.is-spinning { transition: transform var(--wheel-dur) var(--ease-friction); will-change: transform; }
+.wheel-stage > *, .wheel-cam > *, .wheel-shot > * { position: absolute; }
+.wheel-cam, .wheel-shot { inset: 0; transform-origin: -4% 50%; }
+/* The platter box: 2S square, centre at (-4% S, 50% S) of the window. Shared by the platter and the
+   static layers above it (sheen, rim light, spot, outline) so they line up exactly. */
+.wheel-big { left: -104%; top: -50%; width: 200%; height: 200%; border-radius: 50%; }
+.wheel-sheen, .wheel-rimlight, .wheel-spot, .wheel-win, .wheel-pointer, .wheel-fades, .wheel-ping, .wheel-fly { pointer-events: none; }
+
+/* THE rotating layer: rasterised once (vinyl, grooves, rim, sectors), then only rotated (inline transform). */
+.wheel {
+  touch-action: auto;
+  background:
+    radial-gradient(circle closest-side, transparent 0 94.5%, var(--dial-rim) 95% 100%),
+    repeating-radial-gradient(circle, transparent 0, rgb(255 255 255 / 0.05) 1.5px, transparent 3px),
+    radial-gradient(circle closest-side, var(--dial-vinyl-hi) 0, var(--dial-vinyl) 60%, var(--dial-vinyl-lo) 94%);
+}
+.wheel-stage.is-spinning .wheel { transition: transform var(--wheel-dur) var(--ease-friction) var(--spin-delay, 0ms); will-change: transform; }
 /* `static` (D28): no rotation. The wheel fades out 140 ms, takes the final angle while invisible
    (a 0 s transition delayed 140 ms), and fades in 140 ms. Deliberately NOT in the reduced-motion lists. */
 @keyframes wheel-swap { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 .wheel.is-swapping { transition: transform 0s linear 140ms; animation: wheel-swap 280ms linear both; }
-.wheel-face { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
-.wheel-face > span { position: absolute; display: block; }
-.wheel-sectors, .wheel-rim { inset: 0; border-radius: 50%; }
-/* Rim chips: the outer 7%, each shown track's cover hue. */
-.wheel-rim {
-  -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 92.8%, #000 93.2%);
-  mask-image: radial-gradient(circle closest-side, transparent 0 92.8%, #000 93.2%);
+.wheel-face { position: absolute; inset: 0; border-radius: 50%; }
+/* One sector: a zero-size anchor at the platter centre, turned to its spoke once. Lengths are fractions of R. */
+.wheel-seg { position: absolute; left: 50%; top: 50%; width: 0; height: 0; rotate: var(--spoke); }
+.wheel-seg > * { position: absolute; display: block; }
+.wheel-div {
+  left: calc(0.18 * var(--R)); top: 0; width: calc(0.765 * var(--R)); height: 1px;
+  background: linear-gradient(90deg, transparent, var(--hair) 30%);
+  transform-origin: calc(-0.18 * var(--R)) 0; rotate: var(--half);
 }
-/* Label: on its spoke from 30% to 92% of the radius, one line, one orientation (hub outwards),
-   never flipped. 15px at 8 sectors or fewer, 13px at 12. `dir="auto"` + right alignment: a Persian
-   title starts at the rim, a Latin one ends there; either is cut with an ellipsis at its own end. */
+.wheel-peg {
+  left: calc(0.975 * var(--R) - 3px); top: -3px; width: 6px; height: 6px; border-radius: 50%;
+  background: color-mix(in oklch, var(--foreground) 75%, transparent);
+  transform-origin: calc(-0.975 * var(--R) + 3px) 3px; rotate: var(--half);
+}
+/* Cover-hue halo behind the medallion (D-2): the colour comes from the track's own cover. */
+.wheel-halo {
+  left: calc(0.63 * var(--R)); top: calc(-0.2 * var(--R)); width: calc(0.4 * var(--R)); height: calc(0.4 * var(--R));
+  background: radial-gradient(closest-side, oklch(0.50 0.13 var(--h) / 0.38), transparent);
+}
+/* Label on the spoke, two lines, reading hub-outwards; `dir="auto"` + <bdi>; ellipsis at the end of line 2. */
 .wheel-label {
-  left: 50%; top: 50%; width: 31%; height: 1.6em; margin-top: -0.8em;
-  transform-origin: 0 50%; transform: rotate(var(--spoke)) translateX(48.4%);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
-  font-size: 0.9375rem; font-weight: 600; line-height: 1.6; color: var(--foreground);
+  left: calc(var(--dial-in) * var(--R)); width: calc(var(--dial-len) * var(--R));
+  top: calc(-1.4em - 2px); height: calc(2.8em + 4px);
+  display: flex; align-items: center;
+  font-size: var(--dial-label); font-weight: 600; line-height: 1.4; color: var(--foreground);
 }
-.wheel.is-dense .wheel-label { font-size: var(--text-meta); }
-/* Hub: 18% of the diameter; a pointer-only second Spin target. */
-.wheel-hub { position: absolute; left: 41%; top: 41%; width: 18%; height: 18%; border-radius: 50%; background: var(--card); border: 1px solid var(--hair); cursor: pointer; }
-/* Winner: a static amber outline of the sector at the pointer, shown at landing (opacity only). */
-.wheel-win { inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; opacity: 0; transition: opacity var(--dur-1) var(--ease-out); }
-.wheel-win.is-on { opacity: 1; }
-.wheel-win path { fill: color-mix(in oklch, var(--accent) 10%, transparent); stroke: var(--accent); stroke-width: 3px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-/* Pointer: a 14px --foreground notch at 3 o'clock, physical right in both languages. */
-.wheel-pointer { top: 50%; right: -7px; width: 14px; height: 16px; margin-top: -8px; background: var(--foreground); clip-path: polygon(100% 0, 0 50%, 100% 100%); pointer-events: none; }
+.wheel-label > span {
+  width: 100%; padding-block: 2px; overflow: hidden; overflow-wrap: break-word; text-wrap: balance;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
+.wheel-med {
+  left: calc(0.755 * var(--R)); top: calc(-0.075 * var(--R)); width: calc(0.15 * var(--R)); height: calc(0.15 * var(--R));
+  border-radius: 50%; overflow: hidden;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 0 0 3px rgb(255 255 255 / 0.08);
+}
+@container dial (max-width: 299.98px) { .wheel { --dial-in: 0.30; --dial-len: 0.46; } }
+@container dial (min-width: 380px) { .wheel { --dial-label: 1rem; } }
+/* Hub: r 0.17 R at the platter centre, a 2px conic ring of the brand colours, machined rings; a
+   pointer-only second Spin target whose hit area is extended 12px. */
+.wheel-hub {
+  position: absolute; left: calc(50% - 0.17 * var(--R)); top: calc(50% - 0.17 * var(--R));
+  width: calc(0.34 * var(--R)); height: calc(0.34 * var(--R)); padding: 2px; border-radius: 50%;
+  background: conic-gradient(from 200deg, var(--primary), var(--secondary), var(--primary)); cursor: pointer;
+}
+.wheel-hub::before {
+  content: ""; display: block; width: 100%; height: 100%; border-radius: 50%;
+  background: repeating-radial-gradient(circle, transparent 0 4px, rgb(255 255 255 / 0.05) 4px 5px), var(--card);
+}
+.wheel-hub::after { content: ""; position: absolute; inset: -12px; border-radius: 50%; }
+/* Static light: the sheen at the key-light angle, the brand rim light on the upper-right rim. */
+.wheel-sheen { background: conic-gradient(from 20deg, transparent 0, rgb(255 255 255 / 0.08) 22deg, transparent 46deg); }
+.wheel-rimlight {
+  opacity: 0.9;
+  background: conic-gradient(from 50deg, transparent 0, var(--primary) 25deg, var(--secondary) 65deg, transparent 95deg);
+  -webkit-mask-image: radial-gradient(circle closest-side, transparent 0 97%, #000 97.3%);
+  mask-image: radial-gradient(circle closest-side, transparent 0 97%, #000 97.3%);
+}
+/* Landing: everything but the winner's sector dims 62% (spot), the amber sector outline appears. */
+.wheel-spot { opacity: 0; transition: opacity var(--dur-2) var(--ease-out); }
+.wheel-win { overflow: visible; opacity: 0; transition: opacity var(--dur-1) var(--ease-out); }
+.wheel-win path { fill: color-mix(in oklch, var(--accent) 8%, transparent); stroke: var(--accent); stroke-width: 2px; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.wheel-stage.is-result .wheel-spot, .wheel-stage.is-result .wheel-win { opacity: 1; }
+.wheel-stage.is-result.is-failed .wheel-spot, .wheel-stage.is-result.is-failed .wheel-win { opacity: 0; }
+/* The stylus at 3 o'clock, physical right in both languages: a 22 x 16px tip and a 26px brand cap.
+   Three positions: resting, lifted (spinning), dropped (a result that plays). */
+.wheel-pointer { right: 4px; top: calc(50% - 13px); width: 46px; height: 26px; transform-origin: calc(100% - 13px) 50%; rotate: -5deg; }
+.wheel-pointer::before {
+  content: ""; position: absolute; left: 0; top: 5px; width: 22px; height: 16px;
+  background: var(--foreground); clip-path: polygon(0 50%, 100% 0, 100% 100%);
+}
+.wheel-pointer::after {
+  content: ""; position: absolute; right: 0; top: 0; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--brand-gradient); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 3px 0 rgb(0 0 0 / 0.35);
+}
+.wheel-stage.is-spinning .wheel-pointer, .wheel-stage.is-cued .wheel-pointer, .wheel-stage.is-failed .wheel-pointer { rotate: -14deg; }
+.wheel-stage.is-result:not(.is-cued):not(.is-failed) .wheel-pointer { rotate: 0deg; }
+.wheel-stage.is-result:not(.is-cued):not(.is-failed) .wheel-pointer::before { background: var(--accent); }
+/* Top and bottom 24% of the window fade to the well: overlays, never a mask over an animating layer. */
+.wheel-fades { inset: 0; background: linear-gradient(var(--dial-well), transparent 24%, transparent 76%, var(--dial-well)); }
 
 /* Plate: --plate-h (56 / 80px). Line 1 is "Now: {title}" with the equaliser, or the winner (1 or 2 lines). */
 .wheel-plate { display: flex; flex-direction: column; justify-content: center; width: 100%; min-width: 0; height: var(--plate-h); text-align: center; }
@@ -979,11 +1064,11 @@ html.motion-lite.wheel-spinning .backdrop-blob { animation-play-state: paused; }
 
 /* ---- v0.139 wheel: static tier and reduced motion (both lists). The rotation is listed; the
    140 ms opacity fades of `.wheel.is-swapping` are not (D28). Landing never depends on either (D13). ---- */
-html.motion-static .wheel.is-spinning, html.motion-static .random-btn, html.motion-static .wheel-win { transition: none; }
+html.motion-static .wheel-stage.is-spinning .wheel, html.motion-static .random-btn, html.motion-static .wheel-win, html.motion-static .wheel-spot { transition: none; }
 html.motion-static .random-btn:active { scale: none; }
 @media (prefers-reduced-motion: reduce) {
   .wheel-stage, .wheel-plate, .wheel-face, .wheel-plate-line, .disc-stage.is-covered, .disc-stage.is-returning { animation: none !important; }
-  .wheel.is-spinning, .random-btn, .wheel-win { transition: none !important; }
+  .wheel-stage.is-spinning .wheel, .random-btn, .wheel-win, .wheel-spot { transition: none !important; }
   .random-btn:active { scale: none !important; }
 }
 

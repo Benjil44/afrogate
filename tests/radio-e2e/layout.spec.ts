@@ -123,6 +123,22 @@ test.describe('one document, no horizontal overflow (criteria 5, 6)', () => {
   });
 });
 
+test.describe('open and spinning wheel adds no horizontal overflow (W10)', () => {
+  for (const w of [320, 360]) {
+    test(`fa @ ${w}px: idle and 500 ms into a spin`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: 640 });
+      const app = await open(page, { lang: 'fa' });
+      const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      await app.random.click();
+      await expect(page.locator('.wheel-stage')).toBeVisible();
+      expect(await overflow()).toBeLessThanOrEqual(0);
+      await app.random.click();
+      await page.waitForTimeout(500);
+      expect(await overflow()).toBeLessThanOrEqual(0);
+    });
+  }
+});
+
 test.describe('dock (criterion 7)', () => {
   test('absent while the hero transport is on screen, present after scrolling past it, present on sub-routes', async ({ page }) => {
     const app = await open(page, { lang: 'en' });

@@ -144,19 +144,27 @@ for (const lang of ['en', 'fa'] as Lang[]) {
       await startPlaying(app);
       const order = await trackPlayingSrcs(page);
       await app.random.click();
-      await app.random.click();
-      await expect(app.random).toContainText(app.t.wheel.again, { timeout: 8000 });
-      const landedAt = Date.now();
-      await expect.poll(async () => (await order()).length).toBe(2);
-      await page.waitForTimeout(Math.max(0, 200 - (Date.now() - landedAt)));
-      await app.random.click(); // +200 ms: guarded, nothing happens
-      await page.waitForTimeout(150);
-      expect(await order()).toHaveLength(2);
-      await expect(card(app)).toBeVisible();
-      await page.waitForTimeout(Math.max(0, 700 - (Date.now() - landedAt)));
-      await app.random.click(); // +700 ms: one respin
-      await expect(app.random).toContainText(app.t.wheel.spinning);
-      await expect.poll(async () => (await order()).length, { timeout: 8000 }).toBe(3);
+      // The two presses are timed INSIDE the page from the moment the pill turns into "Spin again", so a
+      // slow test runner cannot push the +200 ms press past the guard.
+      await page.evaluate((again) => {
+        const btn = document.querySelector('[data-slot="random"]') as HTMLButtonElement;
+        const w = window as unknown as { __pressed: string[] };
+        w.__pressed = [];
+        const watch = new MutationObserver(() => {
+          if (!btn.textContent?.includes(again)) return;
+          watch.disconnect();
+          const t0 = performance.now();
+          setTimeout(() => { w.__pressed.push(`a${Math.round(performance.now() - t0)}`); btn.click(); }, 200);
+          setTimeout(() => { w.__pressed.push(`b${Math.round(performance.now() - t0)}`); btn.click(); }, 700);
+        });
+        watch.observe(btn, { childList: true, subtree: true, characterData: true });
+      }, app.t.wheel.again);
+      await app.random.click(); // Spin
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __pressed: string[] }).__pressed.length), { timeout: 15_000 }).toBe(2);
+      const pressed = await page.evaluate(() => (window as unknown as { __pressed: string[] }).__pressed);
+      expect(Number(pressed[0].slice(1))).toBeLessThan(600); // the first press really fell inside the guard
+      await expect(app.random).toContainText(app.t.wheel.spinning); // the second press respun
+      await expect.poll(async () => (await order()).length, { timeout: 10_000 }).toBe(3);
       await expect(wheelImg(app)).toHaveCount(0, { timeout: 10_000 });
       const srcs = await order();
       expect(srcs).toHaveLength(3);
@@ -284,5 +292,38 @@ test.describe('wheel landing edge cases (en)', () => {
     await expect(card(app).locator('.wheel-card-row')).toContainText(app.t.wheel.failedAfter, { timeout: 10_000 });
     await expect(wheelImg(app)).toHaveCount(0, { timeout: 10_000 });
     await expect(app.random).toContainText(app.t.wheel.open);
+  });
+});
+
+test.describe('the Dial (v0.140)', () => {
+  for (const [w, h] of [[390, 844], [1440, 900]] as const) {
+    test(`12 names at ${w} (W6)`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      const app = await open(page, { lang: 'en' });
+      await app.random.click();
+      await expect(wheelImg(app)).toBeVisible();
+      await expect(names(app)).toHaveCount(12);
+      await expect(page.locator('.wheel-label')).toHaveCount(12);
+    });
+  }
+
+  test('card, sector and title agree (W8)', async ({ page }) => {
+    const app = await open(page, { lang: 'fa' });
+    await app.random.click();
+    await app.random.click();
+    await expect(card(app)).toBeVisible({ timeout: 8000 });
+    const index = Number(await page.locator('.wheel-win').getAttribute('data-win-index'));
+    const listed = (await names(app).nth(index).innerText()).trim();
+    const shownTitle = (await card(app).locator('.wheel-card-title').innerText()).trim();
+    expect(shownTitle).toBe(listed);
+    await expect(wheelImg(app)).toHaveCount(0, { timeout: 10_000 });
+    await expect(app.title).toHaveText(listed);
+  });
+
+  test('no result is revealed before the landing (W8)', async ({ page }) => {
+    const app = await open(page, { lang: 'en' });
+    await app.random.click();
+    await expect(wheelImg(app)).toBeVisible();
+    await expect(page.locator('[data-win-index]')).toHaveCount(0);
   });
 });
