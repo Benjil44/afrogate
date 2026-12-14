@@ -81,8 +81,17 @@ export interface MediaLog {
   foreign: string[];
 }
 
+export interface MediaOptions {
+  /** Hold every audio response this long (a slow media host). */
+  delayMs?: number;
+  /** Never answer for bytes at or past this offset (a link that stalls): fewer seconds can buffer ahead. */
+  stallAfterBytes?: number;
+  /** The ads feed (`ads.v1.json`) to serve instead of `{}` (no ads). */
+  ads?: unknown;
+}
+
 /** Serve media.borjino.com from fixtures. Everything else must stay on 127.0.0.1:4200. */
-export async function installMedia(page: Page, variant: Variant = 'rich'): Promise<MediaLog> {
+export async function installMedia(page: Page, variant: Variant = 'rich', opts: MediaOptions = {}): Promise<MediaLog> {
   const log: MediaLog = { requests: [], foreign: [] };
   const manifest = fs.readFileSync(path.join(FIX, variant === 'rich' ? 'tracks.v2.json' : 'tracks.v2.today.json'));
   const cors = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-range, accept-ranges, content-length' };
@@ -98,7 +107,7 @@ export async function installMedia(page: Page, variant: Variant = 'rich'): Promi
     const url = new URL(route.request().url());
     const name = decodeURIComponent(url.pathname.split('/').pop() ?? '');
     if (name === 'tracks.v2.json') return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: manifest });
-    if (name === 'ads.v1.json') return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: '{}' });
+    if (name === 'ads.v1.json') return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(opts.ads ?? {}) });
     const w = wavFor(name);
     if (!w) return route.fulfill({ status: 404, headers: cors, body: 'not found' });
     const total = 44 + Math.round(w.seconds * RATE);
@@ -111,7 +120,13 @@ export async function installMedia(page: Page, variant: Variant = 'rich'): Promi
       else end = total - 1;
     }
     if (end - start + 1 > MAX_CHUNK) end = start + MAX_CHUNK - 1;
-    const partial = Boolean(range);
+    if (opts.stallAfterBytes !== undefined) {
+      // The link stalls: nothing at or past the cut is ever answered (the request stays pending).
+      if (start >= opts.stallAfterBytes) return new Promise<void>(() => undefined);
+      end = Math.min(end, opts.stallAfterBytes - 1);
+    }
+    if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
+    const partial = Boolean(range) || opts.stallAfterBytes !== undefined;
     return route.fulfill({
       status: partial ? 206 : 200,
       headers: {
@@ -134,6 +149,8 @@ export interface InstrumentOptions {
   blockTransitionEnd?: boolean;
   /** navigator.connection.saveData = true (-> `lite` tier, owner decision 3). */
   saveData?: boolean;
+  /** crypto.getRandomValues fills zeros: the wheel's draw is known (winner = first eligible track). */
+  zeroRandom?: boolean;
 }
 export async function instrument(page: Page, opts: InstrumentOptions = {}): Promise<void> {
   await page.addInitScript((o) => {
@@ -141,9 +158,24 @@ export async function instrument(page: Page, opts: InstrumentOptions = {}): Prom
     // Every media element that ever played.
     const audios: HTMLMediaElement[] = [];
     w.__audios = audios;
+    // Every Audio element the app creates, played or not (the warm-next standby is never played first).
+    const all: HTMLMediaElement[] = [];
+    w.__allAudios = all;
+    const OrigAudio = window.Audio;
+    const Wrapped = function (this: unknown, src?: string) {
+      const el = new OrigAudio(src);
+      all.push(el);
+      return el;
+    } as unknown as typeof Audio;
+    Wrapped.prototype = OrigAudio.prototype;
+    window.Audio = Wrapped;
+    // play() calls per src (W4: a winner that is already playing is not started again).
+    const plays: string[] = [];
+    w.__plays = plays;
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
       if (!audios.includes(this)) audios.push(this);
+      plays.push(this.getAttribute('src') ?? '');
       return play.call(this);
     };
     // AudioContext count (criterion 36).
@@ -186,6 +218,13 @@ export async function instrument(page: Page, opts: InstrumentOptions = {}): Prom
     if (o.blockTransitionEnd) {
       window.addEventListener('transitionend', (e) => e.stopImmediatePropagation(), true);
       window.addEventListener('animationend', (e) => e.stopImmediatePropagation(), true);
+      window.addEventListener('animationcancel', (e) => e.stopImmediatePropagation(), true);
+    }
+    if (o.zeroRandom && window.crypto) {
+      window.crypto.getRandomValues = (<T extends ArrayBufferView | null>(array: T): T => {
+        if (array) new Uint8Array(array.buffer, array.byteOffset, array.byteLength).fill(0);
+        return array;
+      }) as typeof window.crypto.getRandomValues;
     }
     if (o.saveData) {
       Object.defineProperty(navigator, 'connection', {
@@ -204,12 +243,17 @@ export interface AudioState {
   time: number;
   duration: number;
   ended: boolean;
+  /** The other (paused, not current) element's src: the warmed next track (spec 8A), '' when empty. */
+  standbySrc: string;
 }
 export function audioState(page: Page): Promise<AudioState> {
   return page.evaluate(() => {
-    const list = ((window as unknown as { __audios?: HTMLMediaElement[] }).__audios ?? []).filter((a) => a.currentSrc || a.src);
+    const w = window as unknown as { __audios?: HTMLMediaElement[]; __allAudios?: HTMLMediaElement[] };
+    const list = (w.__audios ?? []).filter((a) => a.currentSrc || a.src);
     const a = list.find((x) => !x.paused) ?? list[list.length - 1];
+    const standby = (w.__allAudios ?? []).find((x) => x !== a && x.paused && x.getAttribute('src'));
     return {
+      standbySrc: standby ? standby.getAttribute('src') ?? '' : '',
       count: list.length,
       src: a ? a.currentSrc || a.src : '',
       paused: a ? a.paused : true,
@@ -243,6 +287,7 @@ export interface OpenOptions {
   variant?: Variant;
   hash?: string;
   instrument?: InstrumentOptions;
+  media?: MediaOptions;
   /** Wait for the Up next section (home only). Default true for home. */
   ready?: boolean;
 }
@@ -273,7 +318,7 @@ export async function open(page: Page, o: OpenOptions = {}): Promise<App> {
   const errors: string[] = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  const media = await installMedia(page, o.variant ?? 'rich');
+  const media = await installMedia(page, o.variant ?? 'rich', o.media);
   await instrument(page, o.instrument);
   await page.goto(`/?lang=${lang}${o.hash ?? ''}`);
   const home = !o.hash || o.hash === '#/' || o.hash === '#';

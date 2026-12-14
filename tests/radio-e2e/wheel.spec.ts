@@ -1,10 +1,38 @@
 /** Wheel (criteria 22, 25-28, 30, 31, 29). Selectors from wheel.tsx: [data-slot=random], role=img wheel, ol[aria-label]. */
 import { expect, test, type Page } from '@playwright/test';
-import { audioState, open, rect, setHidden, startPlaying, tplRegex, waitPlaying, type App, type Lang } from './helpers';
+import { audioState, fill, open, rect, setHidden, startPlaying, tplRegex, waitPlaying, type App, type Lang } from './helpers';
 
 const wheelImg = (app: App) => app.page.getByRole('img', { name: tplRegex(app.t.wheel.imgLabel) });
 const names = (app: App) => app.page.getByRole('list', { name: app.t.wheel.namesList }).getByRole('listitem');
 const buttonName = async (app: App) => (await app.random.innerText()).trim();
+
+/** Record every distinct PLAYING src, in order (a paused standby element never counts). */
+async function trackPlayingSrcs(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __audios: HTMLMediaElement[]; __order: string[] };
+    w.__order = [];
+    const seen = () => {
+      for (const a of w.__audios) if (!a.paused && a.currentSrc && w.__order[w.__order.length - 1] !== a.currentSrc && !w.__order.includes(a.currentSrc)) w.__order.push(a.currentSrc);
+    };
+    seen();
+    setInterval(seen, 25);
+  });
+  return () => page.evaluate(() => (window as unknown as { __order: string[] }).__order.slice());
+}
+/** Record the polite live region's sentences (zero-width spaces removed). */
+async function trackAnnouncements(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __said: string[] };
+    w.__said = [];
+    const region = document.querySelector('body > p[aria-live="polite"]') as HTMLElement;
+    new MutationObserver(() => {
+      const text = (region.textContent ?? '').replace(/\u200B/g, '').trim();
+      if (text) w.__said.push(text);
+    }).observe(region, { childList: true, characterData: true, subtree: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { __said: string[] }).__said.slice());
+}
+const card = (app: App) => app.page.locator('.wheel-plate.is-result');
 
 async function layoutOfRows(app: App) {
   return Promise.all([app.play, app.next, app.prev, app.like, app.dislike].map(rect));
@@ -85,7 +113,7 @@ for (const lang of ['en', 'fa'] as Lang[]) {
       const idle = await rot();
       await app.random.click();
       await waitPlaying(page, 10_000);
-      // Spin timer on static is 280 ms and the hold 1600 ms: the whole thing is over in about 2.2 s.
+      // Spin timer on static is 280 ms and the hold 2000 ms: the whole thing is over in about 2.3 s.
       await expect(wheelImg(app)).toHaveCount(0, { timeout: 6000 });
       expect(idle).toBeTruthy();
     });
@@ -104,11 +132,65 @@ for (const lang of ['en', 'fa'] as Lang[]) {
       await app.random.click();
       await app.random.click();
       await setHidden(page, true);
-      await page.waitForTimeout(6500); // longer than the spin (3.8 s full / 2.6 s lite) + slack
+      await page.waitForTimeout(6500); // longer than the spin (3.2 s full / 2.4 s lite) + slack
       await expect.poll(async () => { const s = await audioState(page); return !s.paused; }, { timeout: 10_000 }).toBe(true);
       await setHidden(page, false);
       await expect(wheelImg(app)).toHaveCount(0, { timeout: 15_000 });
       await expect(app.random).toContainText(app.t.wheel.open);
+    });
+
+    test('result: Spin again is guarded for 600 ms, then respins from a fresh draw (W1)', async ({ page }) => {
+      const app = await open(page, { lang });
+      await startPlaying(app);
+      const order = await trackPlayingSrcs(page);
+      await app.random.click();
+      await app.random.click();
+      await expect(app.random).toContainText(app.t.wheel.again, { timeout: 8000 });
+      const landedAt = Date.now();
+      await expect.poll(async () => (await order()).length).toBe(2);
+      await page.waitForTimeout(Math.max(0, 200 - (Date.now() - landedAt)));
+      await app.random.click(); // +200 ms: guarded, nothing happens
+      await page.waitForTimeout(150);
+      expect(await order()).toHaveLength(2);
+      await expect(card(app)).toBeVisible();
+      await page.waitForTimeout(Math.max(0, 700 - (Date.now() - landedAt)));
+      await app.random.click(); // +700 ms: one respin
+      await expect(app.random).toContainText(app.t.wheel.spinning);
+      await expect.poll(async () => (await order()).length, { timeout: 8000 }).toBe(3);
+      await expect(wheelImg(app)).toHaveCount(0, { timeout: 10_000 });
+      const srcs = await order();
+      expect(srcs).toHaveLength(3);
+      expect(new Set(srcs).size).toBe(3); // the new winner differs
+    });
+
+    test('the landing is announced once, in the wheel\'s words (W2)', async ({ page }) => {
+      const app = await open(page, { lang });
+      await startPlaying(app);
+      await app.random.click();
+      const said = await trackAnnouncements(page);
+      await app.random.click();
+      await page.waitForTimeout(1500);
+      expect(await said()).toEqual([]); // nothing is spoken during the spin
+      await expect(app.random).toContainText(app.t.wheel.again, { timeout: 8000 });
+      const title = (await card(app).locator('.wheel-card-title').innerText()).trim();
+      await expect(wheelImg(app)).toHaveCount(0, { timeout: 10_000 });
+      await page.waitForTimeout(500);
+      expect(await said()).toEqual([fill(app.t.wheel.pickedAnnounce, { title })]);
+    });
+
+    test('pause during the spin cues the winner (W3)', async ({ page }) => {
+      const app = await open(page, { lang });
+      await startPlaying(app);
+      await app.random.click();
+      await app.random.click();
+      await app.play.click(); // pause, mid-spin
+      await expect(card(app)).toBeVisible({ timeout: 8000 });
+      await expect(card(app).locator('.wheel-card-row')).toContainText(app.t.wheel.cued);
+      const title = (await card(app).locator('.wheel-card-title').innerText()).trim();
+      expect((await audioState(page)).paused).toBe(true);
+      await expect(wheelImg(app)).toHaveCount(0, { timeout: 10_000 });
+      await expect(app.title).toHaveText(title);
+      expect((await audioState(page)).paused).toBe(true);
     });
 
     test('W opens the wheel and focuses Spin; Esc closes (criterion 22 keyboard, 8.2)', async ({ page }) => {
@@ -168,5 +250,39 @@ test.describe('page scroll through the disc and wheel (criterion 31)', () => {
     const img = wheelImg(app);
     await expect(img).toBeVisible();
     expect(await img.evaluate((el) => getComputedStyle(el).touchAction)).toBe('auto');
+  });
+});
+
+test.describe('wheel landing edge cases (en)', () => {
+  test('Next onto the winner during the spin does not restart it (W4)', async ({ page }) => {
+    // Zero randomness: the winner is the first eligible track, which is what Next plays from the first track.
+    const app = await open(page, { lang: 'en', instrument: { zeroRandom: true } });
+    const first = await startPlaying(app);
+    await app.random.click();
+    await app.random.click();
+    await app.next.click();
+    await expect.poll(async () => (await audioState(page)).src).not.toBe(first);
+    const winnerSrc = await waitPlaying(page);
+    const plays = () => page.evaluate((src) => (window as unknown as { __plays: string[] }).__plays.filter((x) => x === src).length, winnerSrc);
+    const before = await plays();
+    await expect(card(app)).toBeVisible({ timeout: 8000 });
+    await expect(card(app).locator('.wheel-card-row')).toContainText(app.t.wheel.picked);
+    const t0 = (await audioState(page)).time;
+    await page.waitForTimeout(400);
+    const s = await audioState(page);
+    expect(s.src).toBe(winnerSrc);
+    expect(s.time).toBeGreaterThanOrEqual(t0);
+    expect(await plays()).toBe(before);
+  });
+
+  test('a winner that fails says so and the stage returns (W7)', async ({ page }) => {
+    const app = await open(page, { lang: 'en', instrument: { zeroRandom: true } });
+    // The first eligible track (t02 = a02.wav) is the winner; its file is gone.
+    await page.route(/a02\.wav/, (route) => route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: 'gone' }));
+    await app.random.click();
+    await app.random.click();
+    await expect(card(app).locator('.wheel-card-row')).toContainText(app.t.wheel.failedAfter, { timeout: 10_000 });
+    await expect(wheelImg(app)).toHaveCount(0, { timeout: 10_000 });
+    await expect(app.random).toContainText(app.t.wheel.open);
   });
 });

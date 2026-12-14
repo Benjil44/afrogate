@@ -97,12 +97,13 @@
   --ease-coast: cubic-bezier(0.33, 0.67, 0.67, 1);
   --ease-friction: cubic-bezier(0.22, 0.61, 0.36, 1);
   --ease-in: cubic-bezier(0.5, 0, 0.84, 0.4);
-  --wheel-dur: 2600ms;
-  --hold: 1400ms;
+  /* Fallbacks only: the spin length is set inline per spin from wheel.tsx (SPIN_MS / RESPIN_MS). */
+  --wheel-dur: 2400ms;
+  --hold: 1800ms;
 }
 html[dir="rtl"] { --rtl-sign: -1; --lh-hero: 1.5; --lh-sub: 1.7; }
-html.motion-full { --wheel-dur: 3800ms; }
-html.motion-static { --hold: 1600ms; }
+html.motion-full { --wheel-dur: 3200ms; }
+html.motion-static { --hold: 2000ms; }
 @supports (height: 100dvh) { :root { --vh100: 100dvh; } }
 @media (max-height: 699px) {
   :root { --disc: clamp(168px, min(72vw, var(--vh100) - 440px), 340px); --title-h: 56px; --title-lines: 1; --plate-h: 56px; }
@@ -937,6 +938,19 @@ html.motion-static .upnext-row:active { scale: none; }
 .wheel-plate-line.is-now { display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
 .wheel-plate-now { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .wheel-plate-eq { height: 0.875rem; flex: none; color: var(--accent); }
+/* The result card (D-7): two rows inside --plate-h. Row 1 (16px): equaliser + eyebrow + " · " + meta;
+   the eyebrow never truncates, the meta does. Row 2: the title, 2 lines at 80px, 1 at 56px. */
+.wheel-card-row {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; margin: 0;
+  font-size: var(--text-micro); font-weight: 600; line-height: 16px; color: var(--muted-foreground); white-space: nowrap;
+}
+.wheel-card-eyebrow { flex: none; }
+.wheel-card-meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wheel-card-title {
+  margin: 0; font-size: 1rem; font-weight: 700; line-height: 24px; overflow: hidden; overflow-wrap: anywhere; text-wrap: balance;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--title-lines); line-clamp: var(--title-lines);
+}
+.wheel-plate.is-failed .wheel-card-row { color: var(--accent); }
 .wheel-plate-meta { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-meta); font-weight: 500; line-height: 20px; color: var(--muted-foreground); }
 
 /* Disc to wheel / wheel to disc (section 7). `full`: scale + opacity; `lite` (and `full` while audio

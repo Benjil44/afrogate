@@ -2,14 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ChevronDown, Plus, RefreshCw } from 'lucide-react';
 import { TrackArt } from '@/components/art';
 import { QueueList } from '@/components/queue-list';
-import { fill, formatNumber, formatTime, spokenDuration, trackCount, useLang } from '@/i18n';
+import { fill, formatNumber, formatTime, spokenDuration, trackCount, useLang, type Dict, type Lang } from '@/i18n';
 import { useCollection } from '@/lib/collection';
 import { useCommands } from '@/lib/commands';
 import { AD_STATUS_ID } from '@/lib/ids';
 import { MAX_PICKS, stationName, trackDuration, usePlayer } from '@/lib/player';
 import { routeHref } from '@/lib/route';
 import { suggest, type SuggestTrack, type Suggestion } from '@/lib/suggest';
-import { displayTitle, hasLetters, isLong, seriesKey, titleKey } from '@/lib/title';
+import { displayArtist, displayTitle, hasLetters, isLong, seriesKey, titleKey } from '@/lib/title';
 import { ALL_STATION, type Track } from '@/lib/tracks';
 import { cn } from '@/lib/utils';
 import { useMotionTier } from '@/motion/provider';
@@ -44,6 +44,16 @@ interface View {
   widened: boolean;
   /** Tracks that could be suggested right now (rule 1 of `suggest`). */
   eligible: number;
+}
+
+/** "Long mix · N min" for a track of `total` seconds (Up next rows and the wheel's result card). */
+export function longMixText(total: number, lang: Lang, t: Dict): string {
+  return fill(t.upnext.longMix, { time: fill(t.upnext.minutes, { n: formatNumber(Math.max(1, Math.round(total / 60)), lang) }) });
+}
+
+/** One short meta line for a track: "Long mix · N min" for a long mix, else the cleaned artist (may be empty). */
+export function trackMeta(track: Track, total: number, lang: Lang, t: Dict): string {
+  return isLong(total) ? longMixText(total, lang, t) : displayArtist(track.artist, track.title);
 }
 
 function readPickedOnce(): boolean {
@@ -411,8 +421,7 @@ export function UpNext() {
           const title = displayTitle(item.title);
           const total = trackDuration(item, durations);
           const long = isLong(total);
-          const minutes = fill(t.upnext.minutes, { n: formatNumber(Math.max(1, Math.round(total / 60)), lang) });
-          const longText = fill(t.upnext.longMix, { time: minutes });
+          const longText = longMixText(total, lang, t);
           const gone = failed.has(row.id);
           const wild = row.reason === 'wildcard';
           // Spoken meta: the duration in words (or the long-mix text), plus the wildcard label.
