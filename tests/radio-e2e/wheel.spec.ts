@@ -94,9 +94,16 @@ for (const lang of ['en', 'fa'] as Lang[]) {
         w.__seen = new Set(list.filter((a) => !a.paused).map((a) => a.currentSrc));
         setInterval(() => list.forEach((a) => !a.paused && a.currentSrc && w.__seen.add(a.currentSrc)), 25);
       });
-      // force: Spin is aria-disabled while it turns, and a normal click would WAIT for it to end, then reopen
-      // and spin the wheel again. The presses must land during the one spin.
-      for (let i = 0; i < 5; i++) await app.random.click({ delay: 10, force: true }).catch(() => undefined);
+      // The five presses are fired INSIDE the page, 40 ms apart, so they all land during the one spin even
+      // on a slow test runner (v0.140: a press in the result after the 600 ms guard rightly respins).
+      await page.evaluate(async () => {
+        const btn = document.querySelector('[data-slot="random"]') as HTMLButtonElement;
+        for (let i = 0; i < 5; i++) {
+          btn.click();
+          await new Promise((r) => setTimeout(r, 40));
+        }
+      });
+      await expect(app.random).toContainText(app.t.wheel.spinning);
       await expect(wheelImg(app)).toHaveCount(0, { timeout: 20_000 });
       const seen = await page.evaluate(() => [...(window as unknown as { __seen: Set<string> }).__seen]);
       seen.forEach((s) => srcs.add(s));
@@ -325,5 +332,86 @@ test.describe('the Dial (v0.140)', () => {
     await app.random.click();
     await expect(wheelImg(app)).toBeVisible();
     await expect(page.locator('[data-win-index]')).toHaveCount(0);
+  });
+});
+
+test.describe('spin choreography (v0.140)', () => {
+  const animNames = (page: Page, sel: string) =>
+    page.locator(sel).first().evaluate((el) => el.getAnimations().map((a) => ({ name: (a as CSSAnimation).animationName, state: a.playState, dur: Number(a.effect?.getTiming().duration) })));
+
+  test('an ad mid-spin cancels without a result (W9)', async ({ page }) => {
+    const ads = {
+      version: 1,
+      settings: { enabled: true, every_n_tracks: 1, min_minutes_between: 1, per_break: 1, max_per_hour: 12 },
+      ads: [{ id: 'ad-1', file: 'a90.wav', duration_s: 30 }],
+    };
+    const app = await open(page, { lang: 'en', media: { ads } });
+    const first = await startPlaying(app);
+    const order = await trackPlayingSrcs(page);
+    await app.random.click();
+    await expect(wheelImg(app)).toBeVisible();
+    // Spin, and in the same task move the playhead to 0.4 s before the end: the track ends naturally
+    // mid-spin and the ad break starts (in-page so a slow runner cannot let the spin land first).
+    await page.evaluate(() => {
+      (document.querySelector('[data-slot="random"]') as HTMLButtonElement).click();
+      const list = (window as unknown as { __audios: HTMLMediaElement[] }).__audios;
+      const playing = list.find((a) => !a.paused) ?? list[0];
+      playing.currentTime = Math.max(0, playing.duration - 0.4);
+    });
+    await expect(page.locator('#wheel-plate')).toContainText(app.t.wheel.adCancelled, { timeout: 8000 });
+    await expect(app.random).toContainText(app.t.wheel.spin);
+    await expect(app.random).toHaveAttribute('aria-disabled', 'true');
+    await page.waitForTimeout(4000); // past the landing the spin would have had
+    await expect(card(app)).toHaveCount(0);
+    const srcs = await order();
+    expect(srcs[0]).toBe(first);
+    expect(srcs.slice(1).every((s) => s.includes('a90.wav'))).toBe(true); // only the ad: no wheel winner
+  });
+
+  test('static: no spin animation and no camera (W11)', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const app = await open(page, { lang: 'en' });
+    await app.random.click();
+    await expect(wheelImg(app)).toBeVisible();
+    await app.random.click();
+    const names = [...(await animNames(page, '.wheel.wheel-big')), ...(await animNames(page, '.wheel-shot'))].map((a) => a.name);
+    expect(names).not.toContain('wheel-spin');
+    expect(names).not.toContain('wheel-shot');
+    await expect(card(app)).toBeVisible({ timeout: 6000 });
+    await expect(page.locator('.wheel-ping')).toHaveCount(0);
+  });
+
+  for (const [tier, size, dur] of [['full', { width: 1440, height: 900 }, 3200], ['lite', { width: 390, height: 844 }, 2400]] as const) {
+    test(`two-shot: the camera animation runs with the spin on ${tier} (W12)`, async ({ page }) => {
+      await page.setViewportSize(size);
+      const app = await open(page, { lang: 'en' });
+      await app.random.click();
+      await expect(wheelImg(app)).toBeVisible();
+      // Press Spin and read the running animations in the same task (a slow runner may otherwise see a landed wheel).
+      const read = await page.evaluate(async () => {
+        (document.querySelector('[data-slot="random"]') as HTMLButtonElement).click();
+        await new Promise((r) => setTimeout(r, 0)); // React commits the click's update after the event
+        const of = (sel: string) =>
+          (document.querySelector(sel) as HTMLElement).getAnimations().map((a) => ({ name: (a as CSSAnimation).animationName, dur: Number(a.effect?.getTiming().duration) }));
+        return { spinning: document.querySelectorAll('.wheel-stage.is-spinning').length, shot: of('.wheel-shot'), wheel: of('.wheel.wheel-big') };
+      });
+      expect(read.spinning).toBe(1);
+      const shotAnims = read.shot.filter((a) => a.name === 'wheel-shot');
+      const spinAnims = read.wheel.filter((a) => a.name === 'wheel-spin');
+      expect(shotAnims).toHaveLength(1);
+      expect(spinAnims).toHaveLength(1);
+      expect(shotAnims[0].dur).toBe(spinAnims[0].dur);
+      expect(spinAnims[0].dur).toBe(dur);
+    });
+  }
+
+  test('the Dial never mirrors and never captures gestures (W13)', async ({ page }) => {
+    const app = await open(page, { lang: 'fa' });
+    await app.random.click();
+    await expect(wheelImg(app)).toBeVisible();
+    expect(await page.locator('.wheel').getAttribute('dir')).toBe('ltr');
+    for (const sel of ['.wheel-stage', '.wheel', '.wheel-hub']) {
+      expect(await page.locator(sel).evaluate((el) => getComputedStyle(el).touchAction)).toBe('auto');
+    }
   });
 });

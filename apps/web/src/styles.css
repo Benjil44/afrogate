@@ -928,7 +928,6 @@ html.motion-static .upnext-row:active { scale: none; }
     repeating-radial-gradient(circle, transparent 0, rgb(255 255 255 / 0.05) 1.5px, transparent 3px),
     radial-gradient(circle closest-side, var(--dial-vinyl-hi) 0, var(--dial-vinyl) 60%, var(--dial-vinyl-lo) 94%);
 }
-.wheel-stage.is-spinning .wheel { transition: transform var(--wheel-dur) var(--ease-friction) var(--spin-delay, 0ms); will-change: transform; }
 /* `static` (D28): no rotation. The wheel fades out 140 ms, takes the final angle while invisible
    (a 0 s transition delayed 140 ms), and fades in 140 ms. Deliberately NOT in the reduced-motion lists. */
 @keyframes wheel-swap { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
@@ -1007,11 +1006,55 @@ html.motion-static .upnext-row:active { scale: none; }
   content: ""; position: absolute; right: 0; top: 0; width: 26px; height: 26px; border-radius: 50%;
   background: var(--brand-gradient); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), 0 3px 0 rgb(0 0 0 / 0.35);
 }
-.wheel-stage.is-spinning .wheel-pointer, .wheel-stage.is-cued .wheel-pointer, .wheel-stage.is-failed .wheel-pointer { rotate: -14deg; }
-.wheel-stage.is-result:not(.is-cued):not(.is-failed) .wheel-pointer { rotate: 0deg; }
+html:not(.motion-static) .wheel-stage.is-spinning .wheel-pointer,
+html:not(.motion-static) .wheel-stage.is-cued .wheel-pointer,
+html:not(.motion-static) .wheel-stage.is-failed .wheel-pointer { rotate: -14deg; }
+html:not(.motion-static) .wheel-stage.is-result:not(.is-cued):not(.is-failed) .wheel-pointer { rotate: 0deg; }
 .wheel-stage.is-result:not(.is-cued):not(.is-failed) .wheel-pointer::before { background: var(--accent); }
 /* Top and bottom 24% of the window fade to the well: overlays, never a mask over an animating layer. */
 .wheel-fades { inset: 0; background: linear-gradient(var(--dial-well), transparent 24%, transparent 76%, var(--dial-well)); }
+
+/* ---- v0.140 spin choreography (spec section 7, rows 4 to 9). Every row is visual only: the landing is
+   a timer created in the press (D13); nothing waits for an animation event. ---- */
+@keyframes wheel-spin {
+  0%   { transform: rotate(var(--from)); animation-timing-function: cubic-bezier(0.3, 0, 0.5, 1); }
+  6%   { transform: rotate(calc(var(--from) - 5deg)); animation-timing-function: var(--ease-spin); }
+  100% { transform: rotate(var(--to)); }
+}
+/* The two-shot camera: pull back to the whole circle for the fast part, push in for the last sectors. */
+@keyframes wheel-shot {
+  0%        { transform: none; animation-timing-function: var(--ease-cam); }
+  14%       { transform: translateX(54%) scale(0.47); }
+  42%       { transform: translateX(54%) scale(0.47); animation-timing-function: var(--ease-cam); }
+  70%, 100% { transform: none; }
+}
+@keyframes wheel-fades { 0%, 70%, 100% { opacity: 1; } 14%, 42% { opacity: 0; } }
+@keyframes dial-pop { 50% { scale: 1.18; } }
+@keyframes ring-ping { from { transform: scale(0.6); opacity: 0.6; } to { transform: scale(2.2); opacity: 0; } }
+.wheel-stage.is-spinning .wheel       { animation: wheel-spin  var(--wheel-dur) var(--spin-delay, 0ms) both; will-change: transform; }
+.wheel-stage.is-spinning .wheel-shot  { animation: wheel-shot  var(--wheel-dur) var(--spin-delay, 0ms) both; will-change: transform; }
+.wheel-stage.is-spinning .wheel-fades { animation: wheel-fades var(--wheel-dur) var(--spin-delay, 0ms) both; }
+/* Stylus: lifts 140 ms when the spin starts, drops 180 ms with a small overshoot at the landing. */
+html:not(.motion-static) .wheel-pointer { transition: rotate var(--dur-1) var(--ease-out); }
+html:not(.motion-static) .wheel-stage.is-result:not(.is-cued):not(.is-failed) .wheel-pointer { transition: rotate 180ms var(--ease-pop); }
+/* Ping: a 56px amber ring at the stylus tip, 180 ms after the landing. */
+.wheel-ping {
+  right: 22px; top: calc(50% - 28px); width: 56px; height: 56px; border-radius: 50%;
+  border: 2px solid var(--accent); opacity: 0;
+  animation: ring-ping 560ms var(--ease-out) 180ms both;
+}
+/* The winner's medallion, lifted out of the platter: pops at the landing, flies to the record at the hand-back. */
+.wheel-fly {
+  left: calc(var(--fx) * 1%); top: calc(var(--fy) * 1%); width: calc(0.15 * var(--R)); height: calc(0.15 * var(--R));
+  translate: -50% -50%; border-radius: 50%; overflow: hidden;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 0 0 3px rgb(255 255 255 / 0.08);
+  animation: dial-pop 220ms var(--ease-pop) 180ms both;
+}
+/* A11: an ad mid-spin fades the camera through to the fresh draw (140 ms out, 140 ms in). */
+.wheel-cam { transition: opacity var(--dur-1) var(--ease-out); }
+.wheel-cam.is-fading { opacity: 0; }
+/* A hidden tab runs none of the landing effects (they would only queue up). */
+html.is-hidden .wheel-ping, html.is-hidden .wheel-fly { animation: none; }
 
 /* Plate: --plate-h (56 / 80px). Line 1 is "Now: {title}" with the equaliser, or the winner (1 or 2 lines). */
 .wheel-plate { display: flex; flex-direction: column; justify-content: center; width: 100%; min-width: 0; height: var(--plate-h); text-align: center; }
@@ -1064,11 +1107,17 @@ html.motion-lite.wheel-spinning .backdrop-blob { animation-play-state: paused; }
 
 /* ---- v0.139 wheel: static tier and reduced motion (both lists). The rotation is listed; the
    140 ms opacity fades of `.wheel.is-swapping` are not (D28). Landing never depends on either (D13). ---- */
-html.motion-static .wheel-stage.is-spinning .wheel, html.motion-static .random-btn, html.motion-static .wheel-win, html.motion-static .wheel-spot { transition: none; }
+html.motion-static .random-btn, html.motion-static .wheel-win, html.motion-static .wheel-spot, html.motion-static .wheel-cam { transition: none; }
+html.motion-static .wheel-stage.is-spinning .wheel, html.motion-static .wheel-stage.is-spinning .wheel-shot,
+html.motion-static .wheel-stage.is-spinning .wheel-fades, html.motion-static .wheel-fly { animation: none; }
+html.motion-static .wheel-ping { display: none; }
 html.motion-static .random-btn:active { scale: none; }
 @media (prefers-reduced-motion: reduce) {
-  .wheel-stage, .wheel-plate, .wheel-face, .wheel-plate-line, .disc-stage.is-covered, .disc-stage.is-returning { animation: none !important; }
-  .wheel-stage.is-spinning .wheel, .random-btn, .wheel-win, .wheel-spot { transition: none !important; }
+  .wheel-stage, .wheel-plate, .wheel-face, .wheel-plate-line, .wheel-card-row, .wheel-card-title,
+  .wheel-stage.is-spinning .wheel, .wheel-stage.is-spinning .wheel-shot, .wheel-stage.is-spinning .wheel-fades,
+  .wheel-ping, .wheel-fly, .disc-stage.is-covered, .disc-stage.is-returning { animation: none !important; }
+  .random-btn, .wheel-win, .wheel-spot, .wheel-cam, .wheel-pointer { transition: none !important; }
+  .wheel-ping { display: none; }
   .random-btn:active { scale: none !important; }
 }
 
