@@ -146,6 +146,8 @@ export function Home() {
 
   // Polite announcements: one live region for the whole page (track change, ad start, wheel opened).
   const [announcement, setAnnouncement] = useState('');
+  /** D-13: the wheel's own words for the track it is about to start; used once, cleared by any track announcement. */
+  const announceAs = useRef<{ trackId: string; text: string } | null>(null);
 
   // Commands owned by the shell: L, D, Z from the keyboard; `focus-play` and `announce` from the wheel.
   const like = useLikeAction();
@@ -165,6 +167,9 @@ export function Home() {
         // zero-width space makes the text differ without changing what is read.
         setAnnouncement((current) => (current === command.text ? `${command.text}\u200B` : command.text));
         return true;
+      case 'announce-as':
+        announceAs.current = { trackId: command.trackId, text: command.text };
+        return true;
       default:
         return false;
     }
@@ -183,6 +188,12 @@ export function Home() {
   useEffect(() => {
     if (!started || !playing || track.id === lastAnnounced.current || !track.src) return;
     lastAnnounced.current = track.id;
+    const own = announceAs.current;
+    announceAs.current = null;
+    if (own && own.trackId === track.id) {
+      setAnnouncement((current) => (current === own.text ? `${own.text}\u200B` : own.text));
+      return;
+    }
     const title = displayTitle(track.title);
     const artist = displayArtist(track.artist, track.title);
     setAnnouncement(artist ? fill(t.player.nowPlayingAnnounce, { title, artist }) : fill(t.player.nowPlayingTitle, { title }));

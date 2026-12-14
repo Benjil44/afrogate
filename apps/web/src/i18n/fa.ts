@@ -66,6 +66,9 @@ export const fa: Dict = {
     crossfadeSeconds: '{n} ثانیه',
     crossfadeUnsupported: 'روی این دستگاه در دسترس نیست؛ صدا را مرورگر کنترل می‌کند.',
     settingsNote: 'فقط روی همین دستگاه ذخیره می‌شود.',
+    background: 'پس‌زمینه',
+    bgAnimated: 'متحرک',
+    bgCalm: 'آرام',
     close: 'بستن',
     shortcuts: 'میان‌برهای صفحه‌کلید',
     shortcutsOpen: 'نمایش میان‌برهای صفحه‌کلید',
@@ -198,6 +201,12 @@ export const fa: Dict = {
     tooFew: 'فقط {n} قطعه هست؛ یکی پخش می‌شود.',
     nothing: 'فعلاً چیزی برای چرخاندن نیست',
     adCancelled: 'آگهی · بعد از این پیام دوباره بچرخان',
+    picked: 'گردونه انتخاب کرد',
+    again: 'دوباره بچرخان',
+    pickedAnnounce: 'گردونه «{title}» را انتخاب کرد. در حال پخش.',
+    cued: 'آماده است · پخش را بزن',
+    cuedAnnounce: 'گردونه «{title}» را انتخاب کرد. پخش متوقف است؛ برای شنیدن، پخش را بزن.',
+    failedAfter: 'این یکی پخش نشد؛ می‌رویم سراغ بعدی.',
   },
   /** Genres section (spec 9.5). Copy uses the genre name, never "station" or "category". */
   genres: {

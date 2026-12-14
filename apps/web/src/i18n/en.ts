@@ -71,6 +71,10 @@ export const en = {
     crossfadeSeconds: '{n} s',
     crossfadeUnsupported: 'Not available on this device: the browser controls the volume.',
     settingsNote: 'Saved on this device only.',
+    /** v0.140: the page background (spec 8, D-18). */
+    background: 'Background',
+    bgAnimated: 'Animated',
+    bgCalm: 'Calm',
     close: 'Close',
     shortcuts: 'Keyboard shortcuts',
     shortcutsOpen: 'Show keyboard shortcuts',
@@ -204,6 +208,13 @@ export const en = {
     tooFew: 'Only {n} to choose from. Playing one.',
     nothing: 'Nothing else to spin yet',
     adCancelled: 'Advertisement · spin again after this message',
+    /** v0.140 (spec 9). */
+    picked: 'The wheel picked',
+    again: 'Spin again',
+    pickedAnnounce: 'Wheel picked {title}. Playing.',
+    cued: 'Ready · press Play',
+    cuedAnnounce: 'Wheel picked {title}. Paused. Press Play to start.',
+    failedAfter: "Couldn't play this one. Moving on.",
   },
   /** Genres section (spec 9.5). Copy uses the genre name, never "station" or "category". */
   genres: {
